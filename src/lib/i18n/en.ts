@@ -69,6 +69,7 @@ export const en: Dictionary = {
     selectPlaceholder: 'Select…',
   },
   generalAnn: {
+    removeConfirm: 'Delete the announcement “{title}”? It disappears from everyone\'s home page and cannot be restored.',
     nav: 'General announcements',
     title: 'General announcement',
     subtitle: 'Shown on every promoter\'s home page, with a push notification.',

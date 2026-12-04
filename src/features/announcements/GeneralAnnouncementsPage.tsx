@@ -4,6 +4,7 @@ import { formatDateTime } from '@/lib/time';
 import { PageHeader, Panel } from '@/components/ui/panel';
 import { Badge, priorityTone } from '@/components/ui/status';
 import { EmptyState } from '@/components/ui/states';
+import { ConfirmSubmit } from '@/components/ui/client';
 import { AnnouncementImage } from '@/components/ui/AnnouncementImage';
 import type { Priority } from '@/lib/constants';
 import { listGeneralAnnouncements } from '@/server/services/general-announcements';
@@ -67,7 +68,9 @@ export async function GeneralAnnouncementsPage() {
                     </form>
                     <form action={deleteGeneralAnnouncementAction}>
                       <input type="hidden" name="id" value={row.id} />
-                      <button className="btn-ghost btn-sm text-crit-text">{t.generalAnn.remove}</button>
+                      <ConfirmSubmit message={format(t.generalAnn.removeConfirm, { title: row.title })} className="btn-ghost btn-sm text-crit-text">
+                        {t.generalAnn.remove}
+                      </ConfirmSubmit>
                     </form>
                   </div>
                 </article>

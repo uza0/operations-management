@@ -71,6 +71,7 @@ export const ar = {
     selectPlaceholder: 'اختر…',
   },
   generalAnn: {
+    removeConfirm: 'حذف الإعلان «{title}»؟ يختفي من الصفحة الرئيسية لكل الفريق، وما تكدر ترجعه.',
     nav: 'الإعلانات العامة',
     title: 'إعلان عام',
     subtitle: 'تظهر بالصفحة الرئيسية لكل بروموتر، ويوصله إشعار.',
