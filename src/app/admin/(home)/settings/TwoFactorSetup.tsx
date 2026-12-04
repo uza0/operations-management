@@ -23,6 +23,22 @@ const CODE_INPUT = {
   required: true,
 };
 
+function Guide({ t, open = false }: { t: Dictionary; open?: boolean }) {
+  return (
+    <details open={open} className="rounded-card border border-ink-700 bg-ink-900/60 p-3">
+      <summary className="cursor-pointer text-[13.5px] font-semibold text-ink-100">{t.twoFactor.guideTitle}</summary>
+      <div className="mt-3 space-y-3">
+        {t.twoFactor.guide.map(([title, body]) => (
+          <div key={title}>
+            <p className="text-[13px] font-bold text-ink-100">{title}</p>
+            <p className="mt-0.5 text-[13px] leading-6 text-ink-300">{body}</p>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function TwoFactorSetup({ t, enabled, recoveryLeft }: { t: Dictionary; enabled: boolean; recoveryLeft: number }) {
   const router = useRouter();
   const [setup, start] = useActionState<SetupState, FormData>(startTwoFactorAction, idle);
@@ -68,6 +84,7 @@ export function TwoFactorSetup({ t, enabled, recoveryLeft }: { t: Dictionary; en
     return (
       <div className="space-y-3">
         <Notice tone="ok">{format(t.twoFactor.onNote, { n: recoveryLeft })}</Notice>
+        <Guide t={t} />
         <form action={disable} className="space-y-2">
           <label className="field-label" htmlFor="tf-off">{t.twoFactor.disableLabel}</label>
           <input id="tf-off" name="code" {...CODE_INPUT} />
@@ -82,6 +99,7 @@ export function TwoFactorSetup({ t, enabled, recoveryLeft }: { t: Dictionary; en
     <div className="space-y-3">
       {off.status === 'success' ? <Notice tone="info">{off.message}</Notice> : null}
       <p className="text-[13px] leading-6 text-ink-300">{t.twoFactor.intro}</p>
+      <Guide t={t} open={Boolean(setup.qr)} />
       {!setup.qr ? (
         <form action={start}>
           {setup.status === 'error' ? <FormError message={setup.message} /> : null}

@@ -95,6 +95,18 @@ export const en: Dictionary = {
     homeHeading: 'From management',
   },
   twoFactor: {
+    guideTitle: 'Full guide: how to turn it on and use it',
+    guide: [
+      ['What is it?', 'Extra protection for your account. After your password, the site asks for a 6-digit code from an app on your phone that changes every 30 seconds. Someone who learns your password still cannot sign in without your phone. Free, and the phone needs no internet for it.'],
+      ['Before you start', 'Install an authenticator app: Google Authenticator or Microsoft Authenticator from the Play Store or App Store. Have paper or your phone camera ready to keep the recovery codes.'],
+      ['Turning it on', '1) Tap “Turn on two-step verification” here. 2) In the app tap + then “Scan a QR code” and scan the code on screen. If the site is open on the same phone, tap “Open in authenticator app” instead, or choose “Enter a setup key” in the app and type the key shown under the code. 3) The app adds a line named TicketZone Ops with 6 digits. Enter them here and tap “Confirm and turn on”.'],
+      ['Recovery codes (very important)', 'After turning it on you get 8 codes. They open your account if you lose your phone, each one once. They are shown only once, so write them down or photograph them, keep them away from the phone, then tap “I saved them”.'],
+      ['Signing in afterwards', 'Enter your username and password as usual, then the “Verification code” page appears. Open the app and type the digits next to TicketZone Ops. If the code is about to expire, wait for the next. You have 5 minutes; after that, sign in again.'],
+      ['If it says “Wrong code”', 'Make sure you type the current code, not an old one. Make sure your phone sets its time automatically: a wrong clock gives wrong codes. Five wrong tries in a row pause the account for a quarter of an hour.'],
+      ['Changing phones', 'Before you switch, sign in with the old phone, turn two-step off here, and turn it on again with the new phone. Google Authenticator can also move accounts with its “Transfer accounts” option.'],
+      ['Lost your phone', 'On the “Verification code” page, enter one of your recovery codes instead. Once in, turn it off and on again with the new phone to get fresh codes. If the codes are lost too, ask the system developer to remove it from your account.'],
+      ['Turning it off', 'Enter a code from the app (or a recovery code) here and tap “Turn off two-step verification”. Sign-in goes back to the password alone.'],
+    ] as [string, string][],
     title: 'Two-step verification',
     badge: '2-step',
     intro: 'After the password, sign-in asks for a 6-digit code from an app on your phone (Google Authenticator or Microsoft Authenticator). Someone who learns the password still cannot get in without your phone.',
