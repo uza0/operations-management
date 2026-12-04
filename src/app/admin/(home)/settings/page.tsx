@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { desc } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
 import { deletedEvents, users } from '@/db/schema';
@@ -25,6 +25,8 @@ import { DeletedEvents } from './DeletedEvents';
 export const maxDuration = 60;
 import { discoveredTelegram, telegramConfig, telegramTokenSet } from '@/server/services/telegram';
 import { TelegramForms } from '@/features/settings/TelegramForms';
+import { TwoFactorSetup } from './TwoFactorSetup';
+import { recoveryLeft } from '@/server/services/totp';
 import { LogoutPanel } from '@/components/shell/LogoutPanel';
 
 /**
@@ -103,6 +105,10 @@ export default async function SettingsPage({
           </Panel>
 
           <div className="lg:col-span-2">
+            <TwoFactorPanel t={t} userId={me.id} />
+          </div>
+
+          <div className="lg:col-span-2">
             <LogoutPanel t={t} />
           </div>
 
@@ -171,6 +177,7 @@ function staffAccounts() {
       role: users.role,
       active: users.active,
       systemDeveloper: users.systemDeveloper,
+      twoFactor: sql<boolean>`${users.totpEnabledAt} is not null`.mapWith(Boolean),
     })
     .from(users)
     .orderBy(users.role, users.name);
@@ -238,6 +245,15 @@ async function TelegramSection() {
       ) : (
         <TelegramForms chats={chats} chatId={cfg.chatId} topics={cfg.topics} />
       )}
+    </Panel>
+  );
+}
+
+async function TwoFactorPanel({ t, userId }: { t: Awaited<ReturnType<typeof getT>>['t']; userId: string }) {
+  const row = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { totpEnabledAt: true, totpRecovery: true } });
+  return (
+    <Panel title={t.twoFactor.title} bodyClassName="p-4">
+      <TwoFactorSetup t={t} enabled={Boolean(row?.totpEnabledAt)} recoveryLeft={recoveryLeft(row?.totpRecovery ?? null)} />
     </Panel>
   );
 }

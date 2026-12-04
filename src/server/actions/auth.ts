@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { db } from '@/db';
 import { eventAccess, users } from '@/db/schema';
 import { getT } from '@/lib/i18n/server';
-import { createSession, destroySession, readSession } from '@/server/auth/session';
+import { createSession, destroySession, readSession, startPendingSignIn } from '@/server/auth/session';
 import { currentUser, homeFor } from '@/server/auth/rbac';
 import { newId } from '@/lib/ids';
 import { recordAudit } from '@/server/services/audit';
@@ -59,6 +59,12 @@ export async function loginAction(
   }
   await recordAttempt(attemptKey, true);
   if (!user.active) return fail(t.auth.accountDisabled);
+
+  /* A second step for accounts that turned it on: the code page finishes the sign-in. */
+  if (user.totpEnabledAt) {
+    await startPendingSignIn(user.id, next);
+    redirect('/login/verify');
+  }
 
   await createSession({
     id: user.id,

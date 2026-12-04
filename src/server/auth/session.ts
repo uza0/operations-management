@@ -73,3 +73,44 @@ export async function readSession(): Promise<SessionUser | null> {
     return null;
   }
 }
+
+/* ---------- Between the password and the code ---------- */
+
+const PENDING_COOKIE = 'ops_2fa';
+const PENDING_SECONDS = 5 * 60;
+
+/**
+ * The password was right and the account asks for a code. Nothing is signed
+ * in yet: this cookie only says who is halfway through, for five minutes, and
+ * is no use to any page but the code page.
+ */
+export async function startPendingSignIn(userId: string, next: string) {
+  const token = await new SignJWT({ sub: userId, next, purpose: '2fa' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime(`${PENDING_SECONDS}s`)
+    .sign(secret());
+  (await cookies()).set(PENDING_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: PENDING_SECONDS,
+  });
+}
+
+export async function readPendingSignIn(): Promise<{ userId: string; next: string } | null> {
+  const token = (await cookies()).get(PENDING_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret());
+    if (payload.purpose !== '2fa' || !payload.sub) return null;
+    return { userId: payload.sub, next: String(payload.next ?? '') };
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingSignIn() {
+  (await cookies()).delete(PENDING_COOKIE);
+}

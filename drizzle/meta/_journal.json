@@ -330,6 +330,13 @@
       "when": 1796402926731,
       "tag": "0046_typical_lester",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796409824717,
+      "tag": "0047_demonic_ozymandias",
+      "breakpoints": true
     }
   ]
 }

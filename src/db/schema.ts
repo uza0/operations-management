@@ -58,6 +58,14 @@ export const users = sqliteTable(
     teamMemberId: text('team_member_id').references(() => teamMembers.id, {
       onDelete: 'set null',
     }),
+    /** Two-step sign-in: the authenticator secret, encrypted; set while setting up too. */
+    totpSecret: text('totp_secret'),
+    /** Null until the first code is confirmed: only then does sign-in ask for one. */
+    totpEnabledAt: integer('totp_enabled_at', { mode: 'timestamp' }),
+    /** JSON list of SHA-256 hashes of the unused recovery codes. */
+    totpRecovery: text('totp_recovery'),
+    /** The last 30-second step accepted, so one code cannot be used twice. */
+    totpLastStep: integer('totp_last_step'),
     ...timestamps,
   },
   (t) => [

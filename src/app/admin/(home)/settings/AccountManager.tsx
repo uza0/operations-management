@@ -7,6 +7,7 @@ import type { Dictionary } from '@/lib/i18n';
 import type { Role } from '@/lib/constants';
 import { createAccountAction, changeAccountRoleAction, deleteAccountAction, setSystemDeveloperAction } from '@/server/actions/auth';
 import { idle } from '@/server/actions/types';
+import { resetTwoFactorAction } from '@/server/actions/two-factor';
 import { FormError, Notice } from '@/components/ui/states';
 import { ConfirmSubmit, SubmitButton } from '@/components/ui/client';
 import { Badge } from '@/components/ui/status';
@@ -21,7 +22,7 @@ export function AccountManager({
   currentUserId,
 }: {
   t: Dictionary;
-  accounts: { id: string; username: string; name: string; role: string; active: boolean; systemDeveloper: boolean }[];
+  accounts: { id: string; username: string; name: string; role: string; active: boolean; systemDeveloper: boolean; twoFactor: boolean }[];
   currentUserId: string;
 }) {
   const router = useRouter();
@@ -77,6 +78,7 @@ export function AccountManager({
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="brand">{t.enums.role[account.role as Role]}</Badge>
                     {account.systemDeveloper ? <Badge tone="ok">{t.auth.systemDeveloper}</Badge> : null}
+                    {account.twoFactor ? <Badge tone="info">{t.twoFactor.badge}</Badge> : null}
                   </div>
                 </td>
                 <td data-label={t.common.status}><Badge tone={account.active ? 'ok' : 'neutral'}>{account.active ? t.team.active : t.team.inactive}</Badge></td>
@@ -99,6 +101,14 @@ export function AccountManager({
                         <button type="submit" className="btn-secondary btn-sm">{t.common.save}</button>
                       </form>
                       {account.active ? <ResetLinkButton t={t} userId={account.id} /> : null}
+                      {account.twoFactor ? (
+                        <form action={resetTwoFactorAction}>
+                          <input type="hidden" name="userId" value={account.id} />
+                          <ConfirmSubmit message={format(t.twoFactor.resetConfirm, { name: account.name })} className="btn-secondary btn-sm">
+                            {t.twoFactor.reset}
+                          </ConfirmSubmit>
+                        </form>
+                      ) : null}
                       <form action={deleteAccountAction}>
                         <input type="hidden" name="userId" value={account.id} />
                         <ConfirmSubmit message={format(t.auth.deleteAccountConfirm, { name: account.name })} className="btn-danger btn-sm">
