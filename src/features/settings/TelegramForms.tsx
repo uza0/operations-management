@@ -13,8 +13,9 @@ const LABELS: Record<string, string> = {
   database: 'قاعدة البيانات (تقرير أسبوعي + عمليات حساسة)',
   alerts: 'التنبيهات والأخطاء',
   payroll: 'ملفات الرواتب',
+  chats: 'أرشيف الدردشات',
 };
-const GUESS: Record<string, RegExp> = { backup: /backup/i, database: /data/i, alerts: /alert|error/i, payroll: /payroll|salar/i };
+const GUESS: Record<string, RegExp> = { backup: /backup/i, database: /data/i, alerts: /alert|error/i, payroll: /payroll|salar/i, chats: /chat/i };
 
 function Status({ state }: { state: ActionState }) {
   if (state.status === 'idle') return null;

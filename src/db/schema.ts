@@ -495,6 +495,8 @@ export const eventMembers = sqliteTable(
     notifiedById: text('notified_by_id').references(() => users.id, {
       onDelete: 'set null',
     }),
+    /** Set when a supervisor silences him in the event's chat; he can still read. */
+    chatMutedAt: integer('chat_muted_at', { mode: 'timestamp_ms' }),
     ...timestamps,
   },
   (t) => [
@@ -1529,6 +1531,34 @@ export const attendanceRelations = relations(attendance, ({ one }) => ({
  * home page of every promoter they are addressed to, pinned ones first,
  * until they expire.
  */
+/**
+ * The event's chat: one table for every room. `room` is CHANNEL (supervisors
+ * post, everyone reads), EVENT (everyone), GATE:<id> / WP:<id> (one post's
+ * team), or DM:<eventMemberId> (one member with whoever supervises him).
+ * Archived to Telegram a week after the event and then deleted.
+ */
+export const chatMessages = sqliteTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    room: text('room').notNull(),
+    senderEventMemberId: text('sender_event_member_id').references(() => eventMembers.id, { onDelete: 'set null' }),
+    senderUserId: text('sender_user_id').references(() => users.id, { onDelete: 'set null' }),
+    senderName: text('sender_name').notNull(),
+    /** MEMBER | LEADER | STAFF */
+    senderRole: text('sender_role').notNull(),
+    body: text('body').notNull(),
+    deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index('chat_messages_room_idx').on(t.eventId, t.room, t.createdAt)],
+);
+
 export const generalAnnouncements = sqliteTable(
   'general_announcements',
   {

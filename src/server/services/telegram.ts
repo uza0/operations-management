@@ -14,7 +14,7 @@ import { readSetting, writeSetting } from '@/server/services/settings';
  * backup, a payment file or a page from finishing.
  */
 
-export const TOPICS = ['backup', 'database', 'alerts', 'payroll'] as const;
+export const TOPICS = ['backup', 'database', 'alerts', 'payroll', 'chats'] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const CHAT_KEY = 'telegram.chatId';

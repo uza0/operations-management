@@ -48,5 +48,5 @@ export async function testTelegramAction(_prev: ActionState, _form: FormData): P
     TOPICS.map(async (t) => [t, await sendTelegram(t, `✅ رسالة تجربة من نظام العمليات — موضوع <b>${t}</b>`)] as const),
   );
   const failed = results.filter(([, sent]) => !sent).map(([t]) => t);
-  return failed.length ? fail(`ما وصلت لـ: ${failed.join('، ')}`) : ok('تم إرسال رسالة تجربة لكل المواضيع الأربعة.');
+  return failed.length ? fail(`ما وصلت لـ: ${failed.join('، ')}`) : ok('تم إرسال رسالة تجربة لكل المواضيع.');
 }

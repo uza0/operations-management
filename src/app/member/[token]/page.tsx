@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { after } from 'next/server';
 import { markAnnouncementsSeen } from '@/server/services/general-announcements';
 
@@ -20,6 +21,7 @@ import {
   IconCalendar,
   IconClock,
   IconMegaphone,
+  IconChat,
   IconPin,
   IconStar,
   IconTarget,
@@ -612,6 +614,18 @@ export default async function MemberPortalPage({
       <div className="stagger space-y-4">
         <MemberOfflineReady t={t} />
         <PendingAttendanceSync t={t} token={token} />
+        {(membership.notifiedAt || membership.confirmedAt) && !membership.declinedAt ? (
+          <Link
+            href={`/member/${token}/chat`}
+            className="flex items-center justify-between rounded-card border border-ink-700 bg-ink-850 px-4 py-3 text-[14px] font-semibold text-ink-100 transition-colors hover:border-brand-600/50"
+          >
+            <span className="flex items-center gap-2">
+              <IconChat width={16} height={16} className="text-brand-300" />
+              {t.chat.open}
+            </span>
+            <span aria-hidden className="text-ink-500">‹</span>
+          </Link>
+        ) : null}
         {/* The map is for finding a gate; once the evening is over there is none to find. */}
         {phase === 'AFTER' || phase === 'CLOSED' ? null : data.mapSource?.kind === 'image' ? (
           <MapImagePreview title={t.map.mapPreviewTitle} url={data.mapSource.url} />

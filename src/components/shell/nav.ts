@@ -108,6 +108,7 @@ export function eventNav(
     { href: `${root}/notify`, label: t.nav.notify, icon: 'send' },
     { href: `${root}/timeline`, label: t.nav.timeline, icon: 'clock' },
     { href: `${root}/announcements`, label: t.nav.announcements, icon: 'megaphone' },
+    { href: `${root}/chat`, label: t.chat.nav, icon: 'chat' },
     { href: `${root}/issues`, label: t.nav.issues, icon: 'alert' },
   ];
   const closing: NavItem[] = [
@@ -136,6 +137,7 @@ export function eventNav(
           { href: `${root}/map`, label: t.nav.map, icon: 'map' },
           { href: `${root}/attendance`, label: t.nav.attendance, icon: 'checkCircle' },
           { href: `${root}/announcements`, label: t.nav.announcements, icon: 'megaphone' },
+          { href: `${root}/chat`, label: t.chat.nav, icon: 'chat' },
           { href: `${root}/issues`, label: t.nav.issues, icon: 'alert' },
         ],
       },

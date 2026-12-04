@@ -382,3 +382,10 @@ export function IconStar({ filled = false, ...props }: IconProps & { filled?: bo
     </Base>
   );
 }
+
+/** The event chat: a speech bubble. */
+export const IconChat = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5Z" />
+  </Base>
+);
