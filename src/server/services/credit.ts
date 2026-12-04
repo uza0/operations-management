@@ -588,8 +588,14 @@ export async function payoutLock(
  * forty rows is a flag nobody finds.
  */
 export async function markEditedAfterPayout(eventId: string) {
+  const before = await db.query.events.findFirst({ where: eq(events.id, eventId), columns: { name: true, editedAfterPayoutAt: true } });
   await db
     .update(events)
     .set({ editedAfterPayoutAt: new Date(), updatedAt: new Date() })
     .where(eq(events.id, eventId));
+  /* Once per event: the first edit after its pay went out is the one worth a message. */
+  if (before && !before.editedAfterPayoutAt) {
+    const { sendLater, sendTelegram, escapeHtml } = await import('./telegram');
+    await sendLater(() => sendTelegram('database', `✏️ <b>تعديل على فعالية بعد صرف رواتبها</b>\n${escapeHtml(before.name)}\nراجع ملف الرواتب القادم.`));
+  }
 }

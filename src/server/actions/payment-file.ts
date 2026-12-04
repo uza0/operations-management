@@ -1,5 +1,6 @@
 'use server';
 
+import { escapeHtml, sendTelegramFile } from '@/server/services/telegram';
 import { storeBackupQuietly } from '@/server/services/backup';
 import { revalidatePath } from 'next/cache';
 import { and, desc, eq, gte, gt, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
@@ -400,6 +401,25 @@ export async function generatePaymentFileAction(
     },
     summary: `${t.payment.generated}: ${fromDate} → ${toDate}`,
   });
+
+  /* The file itself, to the Payroll topic: a copy kept where the team can find it. */
+  await sendTelegramFile(
+    'payroll',
+    Buffer.from(handover.bytes),
+    handover.fileName,
+    [
+      `💰 <b>ملف رواتب جديد</b>`,
+      `الفترة: ${fromDate} ← ${toDate}`,
+      `الأشخاص: ${handover.people} · الأسطر: ${handover.rowCount}`,
+      `الأجور: ${formatAmount(handover.feesTotal)} د.ع`,
+      handover.costsTotal ? `المصاريف: ${formatAmount(handover.costsTotal)} د.ع` : '',
+      `بواسطة: ${escapeHtml(user.name)}`,
+      str(form, 'note') ? `ملاحظة: ${escapeHtml(str(form, 'note')!)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
 
   /*
    * And each man's phone, with his own figure on it.

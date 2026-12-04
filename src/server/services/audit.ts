@@ -41,6 +41,26 @@ export async function recordAudit(args: RecordArgs): Promise<void> {
     reason: args.reason ?? null,
     summary: args.summary,
   });
+  if (isSensitive(args)) {
+    const { sendLater, sendTelegram, escapeHtml } = await import('./telegram');
+    await sendLater(() =>
+      sendTelegram(
+        'database',
+        `🔐 <b>${escapeHtml(args.summary)}</b>\n${args.entityLabel ? `${escapeHtml(args.entityLabel)}\n` : ''}${args.reason ? `السبب: ${escapeHtml(args.reason)}\n` : ''}بواسطة: ${escapeHtml(args.actorName)}`,
+      ),
+    );
+  }
+}
+
+/**
+ * What the Database topic hears about: changes to who may do what, and
+ * deletions of people or events. Everything else stays in the log only;
+ * a topic that speaks on every edit is a topic nobody reads.
+ */
+function isSensitive(args: RecordArgs) {
+  if (args.entity === 'USER' && args.action !== 'LOGIN') return true;
+  if (args.action === 'DELETE' && (args.entity === 'EVENT' || args.entity === 'TEAM_MEMBER')) return true;
+  return false;
 }
 
 export async function listEventAudit(eventId: string, limit = 200) {

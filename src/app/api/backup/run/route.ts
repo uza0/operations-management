@@ -1,4 +1,5 @@
 import { storeBackup } from '@/server/services/backup';
+import { alertTelegram } from '@/server/services/telegram';
 
 /**
  * The daily copy, called by Vercel Cron (vercel.json). Vercel signs its cron
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
   try {
     return Response.json(await storeBackup('daily'), { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
+    await alertTelegram('فشلت النسخة الاحتياطية اليومية', String(error));
     return Response.json({ stored: false, error: String(error) }, { status: 500 });
   }
 }

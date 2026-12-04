@@ -1,5 +1,6 @@
 import 'server-only';
 import { gzipSync } from 'node:zlib';
+import { alertTelegram, sendTelegramFile, telegramTokenSet } from '@/server/services/telegram';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db';
 
@@ -55,9 +56,23 @@ export type BackupKind = 'daily' | 'event' | 'before-payment';
  * connected it does nothing; the download button still works.
  */
 export async function storeBackup(kind: BackupKind) {
-  if (!backupStorageReady()) return { stored: false as const, reason: 'NO_BLOB_STORE' };
-  const { put, list, del } = await import('@vercel/blob');
+  const telegram = telegramTokenSet();
+  if (!backupStorageReady() && !telegram) return { stored: false as const, reason: 'NO_BLOB_STORE' };
   const dump = await dumpDatabase();
+
+  /* A second copy outside Vercel: the Backup topic of the operations group. */
+  const sentToTelegram = telegram
+    ? await sendTelegramFile(
+        'backup',
+        dump.file,
+        `${kind}-${dump.name}`,
+        `💾 <b>${KIND_LABEL[kind]}</b>\n${dump.tables} جدول · ${dump.rows.toLocaleString('en')} صف · ${(dump.file.length / 1024).toFixed(0)} KB`,
+        'application/gzip',
+      )
+    : false;
+
+  if (!backupStorageReady()) return { stored: false as const, reason: 'NO_BLOB_STORE', telegram: sentToTelegram };
+  const { put, list, del } = await import('@vercel/blob');
   const saved = await put(`backups/${kind}-${dump.name}`, dump.file, {
     access: 'private',
     contentType: 'application/gzip',
@@ -68,8 +83,14 @@ export async function storeBackup(kind: BackupKind) {
   const cutoff = Date.now() - KEEP_DAYS * 86_400_000;
   const old = blobs.filter((b) => +new Date(b.uploadedAt) < cutoff);
   if (old.length) await del(old.map((b) => b.url));
-  return { stored: true as const, pathname: saved.pathname, size: dump.file.length, tables: dump.tables, rows: dump.rows, pruned: old.length };
+  return { stored: true as const, pathname: saved.pathname, size: dump.file.length, tables: dump.tables, rows: dump.rows, pruned: old.length, telegram: sentToTelegram };
 }
+
+const KIND_LABEL: Record<BackupKind, string> = {
+  daily: 'النسخة اليومية',
+  event: 'نسخة نهاية فعالية',
+  'before-payment': 'نسخة قبل سحب الرواتب',
+};
 
 /** For the moments that must not wait on it: logs instead of throwing. */
 export async function storeBackupQuietly(kind: BackupKind) {
@@ -77,6 +98,7 @@ export async function storeBackupQuietly(kind: BackupKind) {
     return await storeBackup(kind);
   } catch (error) {
     console.error('[backup]', kind, error);
+    await alertTelegram(`فشلت النسخة الاحتياطية (${KIND_LABEL[kind]})`, String(error));
     return { stored: false as const, reason: 'FAILED' };
   }
 }

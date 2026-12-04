@@ -23,6 +23,8 @@ import { DeletedEvents } from './DeletedEvents';
 
 /* Restoring from a backup copy can take a while: Turso builds the copy first. */
 export const maxDuration = 60;
+import { discoveredTelegram, telegramConfig, telegramTokenSet } from '@/server/services/telegram';
+import { TelegramForms } from '@/features/settings/TelegramForms';
 import { LogoutPanel } from '@/components/shell/LogoutPanel';
 
 /**
@@ -34,7 +36,7 @@ import { LogoutPanel } from '@/components/shell/LogoutPanel';
  * from the row at the top, and only that section's data is loaded. The
  * developer's own sections (accounts, deleted events) appear for him alone.
  */
-type Tab = 'account' | 'payments' | 'users' | 'deleted' | 'backups';
+type Tab = 'account' | 'payments' | 'users' | 'deleted' | 'backups' | 'telegram';
 
 export default async function SettingsPage({
   searchParams,
@@ -53,6 +55,7 @@ export default async function SettingsPage({
           { key: 'users', label: t.settings.users },
           { key: 'deleted', label: t.settings.deleted },
           { key: 'backups', label: t.settings.backups },
+          { key: 'telegram', label: 'تيليكرام' },
         ] as const)
       : []),
   ];
@@ -118,6 +121,7 @@ export default async function SettingsPage({
       ) : null}
 
       {active === 'backups' && me.systemDeveloper ? <BackupsSection t={t} locale={locale} /> : null}
+      {active === 'telegram' && me.systemDeveloper ? <TelegramSection /> : null}
 
       {active === 'deleted' && me.systemDeveloper ? (
         <Panel title={t.restore.title} bodyClassName="p-4">
@@ -216,6 +220,23 @@ async function BackupsSection({ t, locale }: { t: Awaited<ReturnType<typeof getT
             </li>
           ))}
         </ul>
+      )}
+    </Panel>
+  );
+}
+
+async function TelegramSection() {
+  const ready = telegramTokenSet();
+  const [chats, cfg] = await Promise.all([discoveredTelegram(), telegramConfig()]);
+  return (
+    <Panel title="تيليكرام" bodyClassName="space-y-4 p-4">
+      <p className="text-[13px] leading-6 text-ink-300">
+        كروب العمليات: النسخ الاحتياطية، وتقرير أسبوعي عن القاعدة كل جمعة، والعمليات الحساسة، والأخطاء، وملفات الرواتب.
+      </p>
+      {!ready ? (
+        <Notice tone="warn">ضيف TELEGRAM_BOT_TOKEN بإعدادات Vercel (Environment Variables) وسوّي Redeploy.</Notice>
+      ) : (
+        <TelegramForms chats={chats} chatId={cfg.chatId} topics={cfg.topics} />
       )}
     </Panel>
   );
