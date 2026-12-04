@@ -12,6 +12,7 @@ import { Notice } from '@/components/ui/states';
 import { TemplateForm } from '@/features/payment/TemplateForm';
 import { ExpenseAccountForm } from '@/features/payment/ExpenseAccountForm';
 import { activeTemplate, previewLegacyChairRepair } from '@/server/services/payment-file';
+import { KEEP_DAYS, backupStorageReady, listStoredBackups } from '@/server/services/backup';
 import { LegacyChairRepair } from '@/features/payment/LegacyChairRepair';
 import { payableMembers } from '@/server/actions/payment-file';
 import { EXPENSE_ACCOUNT, readSetting } from '@/server/services/settings';
@@ -33,7 +34,7 @@ import { LogoutPanel } from '@/components/shell/LogoutPanel';
  * from the row at the top, and only that section's data is loaded. The
  * developer's own sections (accounts, deleted events) appear for him alone.
  */
-type Tab = 'account' | 'payments' | 'users' | 'deleted';
+type Tab = 'account' | 'payments' | 'users' | 'deleted' | 'backups';
 
 export default async function SettingsPage({
   searchParams,
@@ -51,6 +52,7 @@ export default async function SettingsPage({
       ? ([
           { key: 'users', label: t.settings.users },
           { key: 'deleted', label: t.settings.deleted },
+          { key: 'backups', label: t.settings.backups },
         ] as const)
       : []),
   ];
@@ -114,6 +116,8 @@ export default async function SettingsPage({
           <AccountManager t={t} accounts={await staffAccounts()} currentUserId={me.id} />
         </Panel>
       ) : null}
+
+      {active === 'backups' && me.systemDeveloper ? <BackupsSection t={t} locale={locale} /> : null}
 
       {active === 'deleted' && me.systemDeveloper ? (
         <Panel title={t.restore.title} bodyClassName="p-4">
@@ -179,4 +183,40 @@ function deletedRows() {
     })
     .from(deletedEvents)
     .orderBy(desc(deletedEvents.deletedAt));
+}
+
+/*
+ * The database copies: one to take now, and the stored ones — nightly, at
+ * every event's close, and before every payment file — for fourteen days.
+ */
+async function BackupsSection({ t, locale }: { t: Awaited<ReturnType<typeof getT>>['t']; locale: 'ar' | 'en' }) {
+  const ready = backupStorageReady();
+  const stored = ready ? await listStoredBackups().catch(() => []) : [];
+  const kindOf = (path: string) =>
+    path.includes('/daily-') ? t.settings.backupDaily : path.includes('/event-') ? t.settings.backupEvent : path.includes('/before-payment-') ? t.settings.backupPayment : '';
+  const when = (iso: string) =>
+    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Baghdad' }).format(new Date(iso));
+  return (
+    <Panel title={t.settings.backups} bodyClassName="space-y-4 p-4">
+      <p className="text-[13px] leading-6 text-ink-300">{t.settings.backupHint.replace('{days}', String(KEEP_DAYS))}</p>
+      <a href="/api/backup/download" className="btn-primary btn-sm inline-flex">{t.settings.backupNow}</a>
+      {!ready ? (
+        <Notice tone="warn">{t.settings.backupNoStore}</Notice>
+      ) : stored.length === 0 ? (
+        <p className="text-[13px] text-ink-400">{t.settings.backupNone}</p>
+      ) : (
+        <ul className="divide-y divide-ink-700 rounded-card border border-ink-700">
+          {stored.map((b) => (
+            <li key={b.pathname} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
+              <span className="min-w-0">
+                <span className="block font-semibold text-ink-100">{kindOf(b.pathname)}</span>
+                <span className="nums block text-ink-400">{when(b.uploadedAt)} · {(b.size / 1024).toFixed(0)} KB</span>
+              </span>
+              <a href={`/api/backup/download?path=${encodeURIComponent(b.pathname)}`} className="btn-ghost btn-sm">{t.settings.backupDownload}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
 }

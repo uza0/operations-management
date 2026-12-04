@@ -1,3 +1,4 @@
+import { storeBackupQuietly } from '@/server/services/backup';
 import 'server-only';
 
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -282,6 +283,13 @@ export async function advanceEvents(now = Date.now()): Promise<Advance[]> {
           eq(events.status, move.from),
         ),
       );
+
+    /*
+     * An evening closed by the clock gets the same copy as one closed by
+     * hand. Awaited: this already runs off the request path, and a copy that
+     * is cut off half-written is no copy.
+     */
+    if (move.to === 'COMPLETED') await storeBackupQuietly('event');
 
     for (const row of named) {
       await recordAudit({

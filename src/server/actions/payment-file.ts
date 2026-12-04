@@ -1,5 +1,6 @@
 'use server';
 
+import { storeBackupQuietly } from '@/server/services/backup';
 import { revalidatePath } from 'next/cache';
 import { and, desc, eq, gte, gt, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 
@@ -326,6 +327,12 @@ export async function generatePaymentFileAction(
    * the figures was rendered at some earlier moment; an event closed since
    * then, or a cost was added, and the file must say what is true now.
    */
+  /*
+   * Issuing a file stamps every line it pays, which is the hardest thing in
+   * the system to take back. A copy first, so there is a before to return to.
+   */
+  await storeBackupQuietly('before-payment');
+
   const range = { from: fromDate, to: toDate };
   const bundle = await collect(range);
   if (bundle.fees.length === 0 && bundle.costs.length === 0) {

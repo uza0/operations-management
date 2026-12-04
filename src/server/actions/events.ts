@@ -4,6 +4,8 @@ import type { EventType } from '@/lib/constants';
 import { dressCodeFor } from '@/server/services/notify';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import { storeBackupQuietly } from '@/server/services/backup';
 import { redirect } from 'next/navigation';
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm';
 
@@ -597,6 +599,13 @@ export async function changeEventStatusAction(
       updatedAt: new Date(),
     })
     .where(eq(events.id, eventId));
+
+  /*
+   * Closing an evening settles its attendance and pay, so a copy of the
+   * database is taken right after — in the background, the button does not
+   * wait for it.
+   */
+  if (next === 'COMPLETED') after(() => storeBackupQuietly('event').then(() => undefined));
 
   await recordAudit({
     eventId,
