@@ -351,6 +351,13 @@
       "when": 1796412225023,
       "tag": "0049_wise_spyke",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796421587898,
+      "tag": "0050_past_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

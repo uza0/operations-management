@@ -144,6 +144,10 @@ export const en: Dictionary = {
     resetConfirm: 'Remove two-step verification for {name}? They sign in with the password alone until they turn it on again.',
   },
   chat: {
+    attach: 'Attach a photo',
+    photo: 'Photo',
+    tooManyImages: 'Limit reached: 10 photos an hour.',
+    badImage: 'That image did not work. Try a JPG or PNG under 6 MB.',
     chairs: 'Chair crew',
     enableLabel: 'Turn on chat for this event',
     enableHint: 'The channel, event group, gate groups and private messages. Turn it on or off any time from Edit event.',

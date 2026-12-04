@@ -1553,6 +1553,8 @@ export const chatMessages = sqliteTable(
     /** MEMBER | LEADER | STAFF */
     senderRole: text('sender_role').notNull(),
     body: text('body').notNull(),
+    /** /uploads/chat-….webp when the message carries a picture; the file goes with the chat. */
+    imageUrl: text('image_url'),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .notNull()

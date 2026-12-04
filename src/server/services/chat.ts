@@ -3,10 +3,11 @@ import 'server-only';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { assignments, chatMessages, eventMembers, events, gates, seatSetupDetails, seatSetupMembers, teamMembers, users, workingPoints } from '@/db/schema';
+import { assignments, chatMessages, eventMembers, events, gates, seatSetupDetails, seatSetupMembers, teamMembers, uploads, users, workingPoints } from '@/db/schema';
 import { newId } from '@/lib/ids';
 import { currentUser, resolveEventScope } from '@/server/auth/rbac';
 import { pushToMembers } from '@/server/services/push';
+import { saveChatImage } from '@/server/services/announcement-image';
 
 /*
  * Who is looking, and from which door. A promoter comes in with the token of
@@ -316,7 +317,7 @@ function senderIds(v: Viewer) {
     : { member: v.linkedEventMemberId, user: v.userId };
 }
 
-export type ChatLine = { id: string; name: string; role: string; mine: boolean; body: string | null; at: number };
+export type ChatLine = { id: string; name: string; role: string; mine: boolean; body: string | null; image: string | null; at: number };
 
 export async function readMessages(v: Viewer, room: string, after: number | null): Promise<ChatLine[]> {
   const base = and(eq(chatMessages.eventId, v.eventId), eq(chatMessages.room, room));
@@ -334,6 +335,7 @@ export async function readMessages(v: Viewer, room: string, after: number | null
     role: r.senderRole,
     mine: isMine(v, r.senderEventMemberId, r.senderUserId),
     body: r.deletedAt ? null : r.body,
+    image: r.deletedAt ? null : r.imageUrl,
     at: Math.max(r.createdAt.getTime(), r.deletedAt?.getTime() ?? 0),
   }));
 }
@@ -348,11 +350,14 @@ export async function roomActivity(eventId: string): Promise<Record<string, numb
   return Object.fromEntries(rows.map((r) => [r.room, Number(r.last)]));
 }
 
-export type SendResult = { ok: true } | { ok: false; reason: 'FORBIDDEN' | 'EMPTY' | 'TOO_FAST' };
+export type SendResult = { ok: true } | { ok: false; reason: 'FORBIDDEN' | 'EMPTY' | 'TOO_FAST' | 'TOO_MANY_IMAGES' | 'BAD_IMAGE' };
 
-export async function sendMessage(v: Viewer, room: string, text: string, pushTitle: string): Promise<SendResult> {
+const IMAGES_PER_HOUR = 10;
+
+export async function sendMessage(v: Viewer, room: string, text: string, pushTitle: string, image?: File | null): Promise<SendResult> {
   const body = text.trim().slice(0, 1000);
-  if (!body) return { ok: false, reason: 'EMPTY' };
+  const picture = image && image.size > 0 ? image : null;
+  if (!body && !picture) return { ok: false, reason: 'EMPTY' };
   if (!(await access(v, room)).write) return { ok: false, reason: 'FORBIDDEN' };
 
   const ids = senderIds(v);
@@ -374,6 +379,30 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
     .get();
   if (last && Date.now() - last.at.getTime() < 1500) return { ok: false, reason: 'TOO_FAST' };
 
+  let imageUrl: string | null = null;
+  if (picture) {
+    /* Ten pictures an hour per person: enough to show a problem, not to flood a room. */
+    const recent = await db
+      .select({ n: sql<number>`count(*)` })
+      .from(chatMessages)
+      .where(
+        and(
+          eq(chatMessages.eventId, v.eventId),
+          isNotNull(chatMessages.imageUrl),
+          gt(chatMessages.createdAt, new Date(Date.now() - 3_600_000)),
+          or(
+            ids.member ? eq(chatMessages.senderEventMemberId, ids.member) : undefined,
+            ids.user ? eq(chatMessages.senderUserId, ids.user) : undefined,
+          ),
+        ),
+      )
+      .get();
+    if (Number(recent?.n ?? 0) >= IMAGES_PER_HOUR) return { ok: false, reason: 'TOO_MANY_IMAGES' };
+    const saved = await saveChatImage(picture, ids.user);
+    if (!saved.ok) return { ok: false, reason: 'BAD_IMAGE' };
+    imageUrl = saved.url;
+  }
+
   await db.insert(chatMessages).values({
     id: newId(),
     eventId: v.eventId,
@@ -384,11 +413,13 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
     /* A supervisor is a supervisor in the chat whichever account he typed from. */
     senderRole: ids.user ? 'STAFF' : v.kind === 'member' && v.isLeader ? 'LEADER' : 'MEMBER',
     body,
+    imageUrl,
   });
 
   /* Push only where a message is for somebody: the channel, and private threads. */
   try {
-    const preview = body.length > 120 ? `${body.slice(0, 117)}…` : body;
+    const text = body || '📷 صورة';
+    const preview = text.length > 120 ? `${text.slice(0, 117)}…` : text;
     if (room === 'CHANNEL') {
       const people = await db
         .select({ teamMemberId: eventMembers.teamMemberId, token: eventMembers.token })
@@ -429,6 +460,11 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
   return { ok: true };
 }
 
+async function dropChatImage(url: string | null) {
+  const name = url?.startsWith('/uploads/chat-') ? url.slice('/uploads/'.length) : null;
+  if (name) await db.delete(uploads).where(eq(uploads.name, name));
+}
+
 /* ---------- Moderation, staff only ---------- */
 
 export async function deleteMessage(v: Viewer, id: string) {
@@ -436,6 +472,7 @@ export async function deleteMessage(v: Viewer, id: string) {
   const row = await db.query.chatMessages.findFirst({ where: and(eq(chatMessages.id, id), eq(chatMessages.eventId, v.eventId)) });
   if (!row || !(await access(v, row.room)).read) return false;
   await db.update(chatMessages).set({ deletedAt: new Date() }).where(eq(chatMessages.id, id));
+  await dropChatImage(row.imageUrl);
   return true;
 }
 
@@ -495,12 +532,19 @@ export async function transcript(eventId: string) {
       out.push('', `===== ${ROOM_LABEL(r.room, names)} =====`);
     }
     const tag = r.senderRole === 'STAFF' ? ' [مشرف]' : r.senderRole === 'LEADER' ? ' [قائد]' : '';
-    out.push(`[${clock.format(r.createdAt)}] ${r.senderName}${tag}: ${r.deletedAt ? `(محذوفة) ${r.body}` : r.body}`);
+    const text = [r.body, r.imageUrl ? '[صورة]' : ''].filter(Boolean).join(' ');
+    out.push(`[${clock.format(r.createdAt)}] ${r.senderName}${tag}: ${r.deletedAt ? `(محذوفة) ${text}` : text}`);
   }
   return { text: out.join('\n').trim(), count: rows.length };
 }
 
 export async function deleteEventChat(eventId: string) {
+  const pictures = await db
+    .select({ url: chatMessages.imageUrl })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.eventId, eventId), isNotNull(chatMessages.imageUrl)));
+  const names = pictures.map((p) => p.url?.replace('/uploads/', '')).filter((n): n is string => Boolean(n?.startsWith('chat-')));
+  if (names.length) await db.delete(uploads).where(inArray(uploads.name, names));
   await db.delete(chatMessages).where(eq(chatMessages.eventId, eventId));
 }
 

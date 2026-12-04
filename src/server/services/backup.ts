@@ -32,7 +32,9 @@ export async function dumpDatabase(): Promise<{ file: Buffer; name: string; tabl
   const dump: Dump = { version: 1, createdAt: new Date().toISOString(), tables: {} };
   let rows = 0;
   for (const name of names) {
-    const data = await db.all<Record<string, unknown>>(sql.raw(`select * from "${name.replace(/"/g, '""')}"`));
+    /* Chat pictures live a week and are not worth carrying in every copy. */
+    const where = name === 'uploads' ? ` where name not like 'chat-%'` : '';
+    const data = await db.all<Record<string, unknown>>(sql.raw(`select * from "${name.replace(/"/g, '""')}"${where}`));
     dump.tables[name] = data.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, plain(v)])));
     rows += data.length;
   }

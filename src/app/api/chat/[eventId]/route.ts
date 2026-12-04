@@ -55,6 +55,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
 
 export async function POST(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
+  /* A picture arrives as a form; everything else as JSON. */
+  if ((request.headers.get('content-type') ?? '').startsWith('multipart/form-data')) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return Response.json({ error: 'BAD' }, { status: 400 });
+    const v = await viewerFor(eventId, String(form.get('t') ?? '') || null);
+    if (!v) return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
+    const image = form.get('image');
+    const result = await sendMessage(v, String(form.get('room') ?? ''), String(form.get('text') ?? ''), v.eventName, image instanceof File ? image : null);
+    return Response.json(result, { status: result.ok ? 200 : result.reason === 'FORBIDDEN' ? 403 : result.reason === 'BAD_IMAGE' ? 400 : 429 });
+  }
   const body = (await request.json().catch(() => null)) as
     | { t?: string; room?: string; text?: string; action?: 'delete' | 'mute' | 'unmute'; id?: string; member?: string }
     | null;

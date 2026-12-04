@@ -27,6 +27,22 @@ export async function saveAnnouncementImage(
   file: File,
   uploadedById: string | null,
 ): Promise<ImageOutcome> {
+  return saveCompressedImage(file, uploadedById, { prefix: 'ann', width: 1200, maxOutput: MAX_OUTPUT });
+}
+
+/**
+ * A chat picture: smaller still (1000 px, about 200 KB at most) — it lives a
+ * week and is seen on a phone screen.
+ */
+export async function saveChatImage(file: File, uploadedById: string | null): Promise<ImageOutcome> {
+  return saveCompressedImage(file, uploadedById, { prefix: 'chat', width: 1000, maxOutput: 200 * 1024 });
+}
+
+async function saveCompressedImage(
+  file: File,
+  uploadedById: string | null,
+  opts: { prefix: string; width: number; maxOutput: number },
+): Promise<ImageOutcome> {
   if (file.size > MAX_INPUT) return { ok: false, reason: 'TOO_LARGE' };
   if (!TYPES.includes(file.type)) return { ok: false, reason: 'BAD_TYPE' };
 
@@ -34,7 +50,7 @@ export async function saveAnnouncementImage(
   try {
     const { default: sharp } = await import('sharp');
     const original = Buffer.from(await file.arrayBuffer());
-    let width = 1200;
+    let width = opts.width;
     let quality = 74;
     const render = () =>
       sharp(original, { failOn: 'error' })
@@ -44,17 +60,17 @@ export async function saveAnnouncementImage(
         .toBuffer();
     image = await render();
     // Quality first, then size, until it fits.
-    while (image.length > MAX_OUTPUT && (quality > 50 || width > 800)) {
+    while (image.length > opts.maxOutput && (quality > 50 || width > 700)) {
       if (quality > 50) quality -= 8;
       else width -= 200;
       image = await render();
     }
-    if (image.length > MAX_OUTPUT) return { ok: false, reason: 'TOO_LARGE' };
+    if (image.length > opts.maxOutput) return { ok: false, reason: 'TOO_LARGE' };
   } catch {
     return { ok: false, reason: 'BAD_IMAGE' };
   }
 
-  const name = `ann-${randomBytes(16).toString('hex')}.webp`;
+  const name = `${opts.prefix}-${randomBytes(16).toString('hex')}.webp`;
   await db.insert(uploads).values({
     name,
     contentType: 'image/webp',

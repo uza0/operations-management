@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Dictionary } from '@/lib/i18n';
 
 type Room = { key: string; kind: 'CHANNEL' | 'EVENT' | 'POST' | 'DM'; label: string; canWrite: boolean; last: number };
-type Line = { id: string; name: string; role: string; mine: boolean; body: string | null; at: number };
+type Line = { id: string; name: string; role: string; mine: boolean; body: string | null; image: string | null; at: number };
 
 const POLL_MS = 4000;
 const SUMMARY_MS = 20000;
@@ -51,6 +51,9 @@ export function ChatApp({
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [picture, setPicture] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [tick, setTick] = useState(0);
   const lastAt = useRef(0);
@@ -122,22 +125,43 @@ export function ChatApp({
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [lines.length, room]);
 
+  function pick(file: File | null) {
+    if (preview) URL.revokeObjectURL(preview);
+    setPicture(file);
+    setPreview(file ? URL.createObjectURL(file) : null);
+    if (fileInput.current) fileInput.current.value = '';
+  }
+
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !picture) || sending) return;
     setSending(true);
     setError(null);
-    const res = await fetch(api, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ t: token, room, text: body }),
-    }).catch(() => null);
+    let res: Response | null;
+    if (picture) {
+      const form = new FormData();
+      if (token) form.set('t', token);
+      form.set('room', room);
+      form.set('text', body);
+      form.set('image', picture);
+      res = await fetch(api, { method: 'POST', body: form }).catch(() => null);
+    } else {
+      res = await fetch(api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: token, room, text: body }),
+      }).catch(() => null);
+    }
     setSending(false);
     if (!res?.ok) {
-      setError(res?.status === 429 ? t.chat.tooFast : t.chat.failed);
+      const reason = (await res?.json().catch(() => null))?.reason as string | undefined;
+      setError(
+        reason === 'TOO_MANY_IMAGES' ? t.chat.tooManyImages : reason === 'BAD_IMAGE' ? t.chat.badImage : res?.status === 429 ? t.chat.tooFast : t.chat.failed,
+      );
       return;
     }
     setText('');
+    pick(null);
     await load(false);
   }
 
@@ -223,9 +247,17 @@ export function ChatApp({
                     {l.role === 'LEADER' ? <span className="rounded-full bg-ink-700 px-1.5 text-[10px] text-ink-200">{t.chat.leader}</span> : null}
                   </p>
                 ) : null}
-                <p className={`whitespace-pre-wrap break-words text-[14px] leading-6 ${l.body === null ? 'italic opacity-60' : ''}`}>
-                  {l.body ?? t.chat.deleted}
-                </p>
+                {l.image ? (
+                  <a href={l.image} target="_blank" rel="noreferrer" className="mb-1 block">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.image} alt={t.chat.photo} loading="lazy" className="max-h-72 w-auto max-w-full rounded-xl object-cover" />
+                  </a>
+                ) : null}
+                {l.body === null || l.body ? (
+                  <p className={`whitespace-pre-wrap break-words text-[14px] leading-6 ${l.body === null ? 'italic opacity-60' : ''}`}>
+                    {l.body ?? t.chat.deleted}
+                  </p>
+                ) : null}
                 <div className={`mt-0.5 flex items-center gap-2 text-[10.5px] ${l.mine ? 'text-white/70' : 'text-ink-500'}`}>
                   <span className="nums">{clock(l.at)}</span>
                   {staff && l.body !== null ? (
@@ -247,6 +279,14 @@ export function ChatApp({
         </div>
         <footer className="border-t border-ink-700 p-2.5">
           {canWrite ? (
+            <>
+            {preview ? (
+              <div className="mb-2 flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={preview} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                <button type="button" onClick={() => pick(null)} className="btn-ghost btn-sm">✕</button>
+              </div>
+            ) : null}
             <form
               className="flex items-end gap-2"
               onSubmit={(e) => {
@@ -254,6 +294,26 @@ export function ChatApp({
                 void send();
               }}
             >
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => pick(e.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="btn-secondary min-h-11 px-3"
+                aria-label={t.chat.attach}
+                title={t.chat.attach}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <circle cx="9" cy="10" r="1.6" />
+                  <path d="m21 16-5-5-8 8" />
+                </svg>
+              </button>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -268,10 +328,11 @@ export function ChatApp({
                 placeholder={t.chat.placeholder}
                 className="field max-h-32 min-h-11 flex-1 resize-none py-2.5"
               />
-              <button type="submit" disabled={sending || !text.trim()} className="btn-primary min-h-11 px-4">
+              <button type="submit" disabled={sending || (!text.trim() && !picture)} className="btn-primary min-h-11 px-4">
                 {t.chat.send}
               </button>
             </form>
+            </>
           ) : (
             <p className="px-1 py-1.5 text-center text-[13px] text-ink-400">
               {why === 'channel' ? t.chat.readOnlyChannel : why === 'closed' ? t.chat.closed : why === 'muted' ? t.chat.muted : ''}
