@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { after } from 'next/server';
+import { markAnnouncementsSeen } from '@/server/services/general-announcements';
 
 import { getT } from '@/lib/i18n/server';
 import { getMemberPortal, type MemberPortalData } from '@/server/services/member';
@@ -491,6 +493,11 @@ export default async function MemberPortalPage({
     venueMoment(membership.eventDate, membership.eventArrival).getTime() -
     ARRIVAL_WINDOW_HOURS * 3_600_000;
   const locationName = assignment?.gateName ?? assignment?.workingPointName ?? null;
+  /* «Seen» for the supervisor's count: the page that shows them was opened. */
+  if (data.announcements.length) {
+    const ids = data.announcements.map((a) => a.id);
+    after(() => markAnnouncementsSeen(membership.teamMemberId, ids).catch(() => undefined));
+  }
   const urgent = data.announcements.filter((a) => a.priority === 'URGENT');
   const rest = data.announcements.filter((a) => a.priority !== 'URGENT');
 

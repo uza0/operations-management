@@ -12,6 +12,8 @@ import { loadEventPage } from '@/features/event/workspace';
 import { PageHeader } from '@/components/ui/panel';
 
 import { AnnouncementManager } from './parts/AnnouncementManager';
+import { seenCounts } from '@/server/services/general-announcements';
+import { announcementAudience } from '@/server/services/push';
 
 export async function EventAnnouncementsPage({ eventId }: { eventId: string }) {
   const { scope, locale, t } = await loadEventPage(eventId);
@@ -25,6 +27,8 @@ export async function EventAnnouncementsPage({ eventId }: { eventId: string }) {
         priority: announcements.priority,
         audience: announcements.audience,
         gateId: announcements.gateId,
+        workingPointId: announcements.workingPointId,
+        eventMemberId: announcements.eventMemberId,
         gateName: gates.name,
         workingPointName: workingPoints.name,
         memberName: teamMembers.fullName,
@@ -61,6 +65,22 @@ export async function EventAnnouncementsPage({ eventId }: { eventId: string }) {
     ? rows.filter((r) => r.audience === 'EVENT' || r.gateId === scope.gateId)
     : rows;
 
+  /*
+   * «Seen by X of Y»: X from the reads, Y from the same audience the
+   * announcement went out to. Only the latest thirty are counted.
+   */
+  const counted = visible.slice(0, 30);
+  const seen = await seenCounts(counted.map((r) => r.id));
+  const totals = new Map(
+    await Promise.all(
+      counted.map(async (r) => {
+        const full = rows.find((x) => x.id === r.id)!;
+        const people = await announcementAudience({ eventId, audience: full.audience, gateId: full.gateId, workingPointId: full.workingPointId ?? null, eventMemberId: full.eventMemberId ?? null }).catch(() => []);
+        return [r.id, people.length] as const;
+      }),
+    ),
+  );
+
   return (
     <>
       <PageHeader title={t.announcement.title} subtitle={t.announcement.subtitle} />
@@ -78,6 +98,10 @@ export async function EventAnnouncementsPage({ eventId }: { eventId: string }) {
           createdByName: r.createdByName,
           createdAt: r.createdAt,
           expiresAt: r.expiresAt,
+          imageUrl: r.imageUrl,
+          imageExpiresAt: r.imageExpiresAt,
+          seen: seen.get(r.id) ?? 0,
+          total: totals.get(r.id),
         }))}
         gates={gateRows}
         workingPoints={wpRows}

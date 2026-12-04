@@ -582,9 +582,19 @@ export async function createAnnouncementAction(
       );
     }
     imageUrl = saved.url;
-    const days = Number(str(form, 'imageDays') ?? '');
-    if (Number.isFinite(days) && days > 0 && days <= 365) {
-      imageExpiresAt = new Date(Date.now() + days * 24 * 3_600_000);
+    const keep = str(form, 'imageDays') ?? '';
+    if (keep === 'EVENT') {
+      /*
+       * Gone at four in the morning after the evening: the picture was for
+       * that night, and the space it takes is better given back.
+       */
+      const ev = await db.query.events.findFirst({ where: eq(events.id, eventId), columns: { date: true } });
+      if (ev) imageExpiresAt = new Date(Date.parse(`${ev.date}T01:00:00Z`) + 86_400_000);
+    } else {
+      const days = Number(keep);
+      if (Number.isFinite(days) && days > 0 && days <= 365) {
+        imageExpiresAt = new Date(Date.now() + days * 24 * 3_600_000);
+      }
     }
   }
 

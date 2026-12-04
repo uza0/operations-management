@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, lte } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { announcements, uploads } from '@/db/schema';
+import { announcements, generalAnnouncements, uploads } from '@/db/schema';
 
 /**
  * The picture that can ride along with an announcement.
@@ -93,5 +93,23 @@ export async function expireAnnouncementImages(now = new Date()): Promise<number
       .set({ imageUrl: null, imageExpiresAt: null })
       .where(eq(announcements.id, row.id));
   }
-  return due.length;
+  /* The same for the home-page announcements. */
+  const general = await db
+    .select({ id: generalAnnouncements.id, url: generalAnnouncements.imageUrl })
+    .from(generalAnnouncements)
+    .where(
+      and(
+        isNotNull(generalAnnouncements.imageUrl),
+        isNotNull(generalAnnouncements.imageExpiresAt),
+        lte(generalAnnouncements.imageExpiresAt, now),
+      ),
+    );
+  for (const row of general) {
+    await dropAnnouncementImage(row.url);
+    await db
+      .update(generalAnnouncements)
+      .set({ imageUrl: null, imageExpiresAt: null })
+      .where(eq(generalAnnouncements.id, row.id));
+  }
+  return due.length + general.length;
 }

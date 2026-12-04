@@ -323,6 +323,13 @@
       "when": 1795648467377,
       "tag": "0045_slippery_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "6",
+      "when": 1796402926731,
+      "tag": "0046_typical_lester",
+      "breakpoints": true
     }
   ]
 }

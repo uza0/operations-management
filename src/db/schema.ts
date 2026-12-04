@@ -1516,6 +1516,51 @@ export const attendanceRelations = relations(attendance, ({ one }) => ({
   }),
 }));
 
+/**
+ * Announcements for everybody, not tied to one evening: they sit on the
+ * home page of every promoter they are addressed to, pinned ones first,
+ * until they expire.
+ */
+export const generalAnnouncements = sqliteTable(
+  'general_announcements',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    /** NORMAL | IMPORTANT | URGENT */
+    priority: text('priority').notNull().default('NORMAL'),
+    /** ALL (every active member) | ACTIVE (worked in the last 60 days) */
+    audience: text('audience').notNull().default('ALL'),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    imageUrl: text('image_url'),
+    imageExpiresAt: integer('image_expires_at', { mode: 'timestamp_ms' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    /** How many people it was meant for when it went out, for «seen X of Y». */
+    audienceSize: integer('audience_size').notNull().default(0),
+    createdById: text('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('general_announcements_created_idx').on(t.createdAt)],
+);
+
+/**
+ * Who has seen which announcement — event or general — first time only.
+ * Written when the page that shows it is opened, so «seen» means it was on
+ * his screen, not that a notification reached his phone.
+ */
+export const announcementReads = sqliteTable(
+  'announcement_reads',
+  {
+    announcementId: text('announcement_id').notNull(),
+    teamMemberId: text('team_member_id')
+      .notNull()
+      .references(() => teamMembers.id, { onDelete: 'cascade' }),
+    seenAt: integer('seen_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('announcement_reads_unique').on(t.announcementId, t.teamMemberId)],
+);
+
 export const announcementsRelations = relations(announcements, ({ one }) => ({
   event: one(events, { fields: [announcements.eventId], references: [events.id] }),
   gate: one(gates, { fields: [announcements.gateId], references: [gates.id] }),

@@ -30,6 +30,8 @@ export type AnnouncementRow = {
   expiresAt: Date | null;
   imageUrl?: string | null;
   imageExpiresAt?: Date | null;
+  seen?: number;
+  total?: number;
 };
 
 type Option = { id: string; name: string };
@@ -172,7 +174,7 @@ function AnnouncementForm({
         />
       </div>
 
-      <AnnouncementImagePicker t={t} />
+      <AnnouncementImagePicker t={t} eventOption />
 
       <p className="text-[12px] text-ink-500">{t.announcement.audienceHint}</p>
 
@@ -288,6 +290,11 @@ export function AnnouncementManager({
                       ·{' '}
                       <span className="nums">{formatDateTime(row.createdAt, locale)}</span>
                     </p>
+                    {row.total !== undefined ? (
+                      <p className="nums mt-1 text-[12px] font-semibold text-info-text">
+                        {format(t.announcement.seenBy, { n: row.seen ?? 0, total: row.total })}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1.5">
                     {expired ? (

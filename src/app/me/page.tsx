@@ -12,6 +12,10 @@ import { getMemberHome } from '@/server/services/member-home';
 import { getMemberAttendanceScore } from '@/server/services/member';
 import { sweepInBackground } from '@/server/services/sweep';
 import { surveysFor } from '@/server/services/surveys';
+import { after } from 'next/server';
+import { announcementsForMember, markAnnouncementsSeen } from '@/server/services/general-announcements';
+import { AnnouncementImage } from '@/components/ui/AnnouncementImage';
+import { IconMegaphone } from '@/components/ui/icons';
 
 import { MemberShell } from '../member/[token]/MemberShell';
 import { AttendanceScoreCard } from './AttendanceScoreCard';
@@ -51,13 +55,19 @@ export default async function MemberHomePage() {
    */
   sweepInBackground();
 
-  const [{ locale, t }, home, staff, attendanceScore, openSurveys] = await Promise.all([
+  const [{ locale, t }, home, staff, attendanceScore, openSurveys, notices] = await Promise.all([
     getT(),
     getMemberHome(session.teamMemberId),
     currentUser(),
     getMemberAttendanceScore(session.teamMemberId),
     surveysFor(session.teamMemberId).catch(() => []),
+    announcementsForMember(session.teamMemberId).catch(() => []),
   ]);
+  if (notices.length) {
+    const ids = notices.map((n) => n.id);
+    const who = session.teamMemberId;
+    after(() => markAnnouncementsSeen(who, ids).catch(() => undefined));
+  }
 
   if (!home) redirect('/login');
   await touchMemberSession(session.sessionId);
@@ -135,6 +145,29 @@ export default async function MemberHomePage() {
           </div>
         </div>
       </section>
+
+      {/* Word from management: pinned first, urgent ones in red. */}
+      {notices.map((n) => (
+        <section
+          key={n.id}
+          className={`rounded-card border p-4 ${
+            n.priority === 'URGENT'
+              ? 'border-crit/50 bg-crit/12'
+              : n.priority === 'IMPORTANT' || n.pinned
+                ? 'border-brand-600/45 bg-ink-850'
+                : 'border-ink-700 bg-ink-850'
+          }`}
+        >
+          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink-400">
+            <IconMegaphone className="h-3.5 w-3.5" />
+            {t.generalAnn.homeHeading}
+            {n.pinned ? <span className="rounded-full bg-brand-600/20 px-1.5 text-brand-300">{t.generalAnn.pinnedBadge}</span> : null}
+          </p>
+          <h2 className="text-[15px] font-bold text-ink-100">{n.title}</h2>
+          <p className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-ink-200">{n.message}</p>
+          <AnnouncementImage url={n.imageUrl} alt={n.title} />
+        </section>
+      ))}
 
       {/* Unopened questionnaires lead; once opened they step down below his next evening. */}
       {openSurveys.filter((x) => !x.openedAt).map(surveyCard)}

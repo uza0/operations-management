@@ -28,6 +28,7 @@ export function globalNav(t: Dictionary, role: Role): NavSection[] {
           { href: '/admin/payments', label: t.payment.nav, icon: 'fileOut' },
           { href: '/admin/insights', label: t.insights.nav, icon: 'chart' },
           { href: '/admin/surveys', label: t.surveys.nav, icon: 'clipboard' },
+          { href: '/admin/announcements', label: t.generalAnn.nav, icon: 'megaphone' },
           { href: '/admin/settings', label: t.nav.settings, icon: 'settings' },
           /*
            * Some of the people who run events also work them. Their promoter

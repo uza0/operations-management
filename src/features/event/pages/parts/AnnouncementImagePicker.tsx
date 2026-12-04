@@ -32,7 +32,7 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
-export function AnnouncementImagePicker({ t }: { t: Dictionary }) {
+export function AnnouncementImagePicker({ t, eventOption = false, keep = true }: { t: Dictionary; eventOption?: boolean; keep?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,10 +84,13 @@ export function AnnouncementImagePicker({ t }: { t: Dictionary }) {
             className="max-h-48 rounded-control border border-ink-700 object-contain"
           />
           <div className="flex flex-wrap items-center gap-2">
+            {keep ? (
+              <>
             <label className="text-[13px] text-ink-300" htmlFor="an-image-days">
               {t.announcement.imageKeep}
             </label>
-            <select id="an-image-days" name="imageDays" className="field w-auto py-1.5" defaultValue="7">
+            <select id="an-image-days" name="imageDays" className="field w-auto py-1.5" defaultValue={eventOption ? 'EVENT' : '7'}>
+              {eventOption ? <option value="EVENT">{t.announcement.imageAfterEvent}</option> : null}
               {KEEP_OPTIONS.map((n) => (
                 <option key={n} value={n}>
                   {format(t.announcement.imageDays, { n })}
@@ -95,6 +98,8 @@ export function AnnouncementImagePicker({ t }: { t: Dictionary }) {
               ))}
               <option value="0">{t.announcement.imageKeepForever}</option>
             </select>
+              </>
+            ) : null}
             <button type="button" className="btn-ghost btn-sm" onClick={clear} disabled={busy}>
               {t.announcement.imageRemove}
             </button>
