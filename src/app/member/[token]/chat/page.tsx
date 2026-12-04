@@ -22,12 +22,12 @@ export default async function MemberChatPage({
   const v = await memberViewer(token);
   if (!v) return <InvalidToken title={t.member.invalidToken} hint={t.member.invalidTokenHint} />;
   return (
-    <MemberShell back={`/member/${token}`}>
+    <MemberShell back={v.eventAccess ? `/member/${token}` : `/setup/${token}`}>
       <div className="space-y-2">
         <h1 className="text-[17px] font-bold text-ink-100">
           {t.chat.title} · <span className="text-ink-300">{v.eventName}</span>
         </h1>
-        <ChatApp t={t} eventId={v.eventId} token={token} staff={false} initialRoom={room} />
+        <ChatApp t={t} eventId={v.eventId} token={token} staff={false} initialRoom={room ?? (v.eventAccess ? undefined : 'CHAIRS')} />
         <p className="text-center text-[11.5px] text-ink-500">{t.chat.archiveNote}</p>
       </div>
     </MemberShell>

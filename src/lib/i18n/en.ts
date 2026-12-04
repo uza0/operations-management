@@ -144,6 +144,7 @@ export const en: Dictionary = {
     resetConfirm: 'Remove two-step verification for {name}? They sign in with the password alone until they turn it on again.',
   },
   chat: {
+    chairs: 'Chair crew',
     enableLabel: 'Turn on chat for this event',
     enableHint: 'The channel, event group, gate groups and private messages. Turn it on or off any time from Edit event.',
     disabledStaff: 'Chat is off for this event. Turn it on from Edit event.',

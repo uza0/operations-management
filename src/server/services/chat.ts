@@ -3,7 +3,7 @@ import 'server-only';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { assignments, chatMessages, eventMembers, events, gates, teamMembers, users, workingPoints } from '@/db/schema';
+import { assignments, chatMessages, eventMembers, events, gates, seatSetupDetails, seatSetupMembers, teamMembers, users, workingPoints } from '@/db/schema';
 import { newId } from '@/lib/ids';
 import { currentUser, resolveEventScope } from '@/server/auth/rbac';
 import { pushToMembers } from '@/server/services/push';
@@ -29,6 +29,10 @@ export type Viewer =
       isLeader: boolean;
       muted: boolean;
       token: string;
+      /** In the event's own rooms (invited to the evening, not only to the chairs). */
+      eventAccess: boolean;
+      /** On the chair-setup crew: the CHAIRS room is his too. */
+      chairCrew: boolean;
       /** His staff account, when he has one: messages from either door are his. */
       linkedUserId: string | null;
       staffName: string | null;
@@ -60,6 +64,7 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
       confirmedAt: eventMembers.confirmedAt,
       tokenExpiresAt: eventMembers.tokenExpiresAt,
       chatMutedAt: eventMembers.chatMutedAt,
+      chairSetupOnly: eventMembers.chairSetupOnly,
       eventId: events.id,
       eventName: events.name,
       eventStatus: events.status,
@@ -73,10 +78,25 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
     .where(eq(eventMembers.token, token))
     .get();
   if (!row) return null;
-  if (!row.chatEnabled || row.status === 'CANCELLED' || row.declinedAt) return null;
+  if (!row.chatEnabled || row.status === 'CANCELLED') return null;
   if (row.tokenExpiresAt && row.tokenExpiresAt.getTime() < Date.now()) return null;
   /* Same rule as the board notice: he is in the chat once he has been told about the evening. */
-  if (!row.notifiedAt && !row.confirmedAt) return null;
+  const eventAccess = !row.chairSetupOnly && !row.declinedAt && Boolean(row.notifiedAt || row.confirmedAt);
+  /* The chair crew is invited on its own, so it counts on its own. */
+  const chairCrew = Boolean(
+    await db
+      .select({ id: seatSetupMembers.id })
+      .from(seatSetupMembers)
+      .where(
+        and(
+          eq(seatSetupMembers.eventMemberId, row.id),
+          isNull(seatSetupMembers.declinedAt),
+          or(isNotNull(seatSetupMembers.notifiedAt), isNotNull(seatSetupMembers.confirmedAt)),
+        ),
+      )
+      .get(),
+  );
+  if (!eventAccess && !chairCrew) return null;
 
   const a = row.boardPublishedAt
     ? await db
@@ -108,6 +128,8 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
     isLeader: Boolean(post && a?.isGateLeader),
     muted: row.chatMutedAt !== null,
     token,
+    eventAccess,
+    chairCrew,
     linkedUserId: staffUser?.id ?? null,
     staffName: staffUser ? row.name : null,
   };
@@ -153,7 +175,7 @@ export async function staffViewer(eventId: string): Promise<Extract<Viewer, { ki
 
 /* ---------- Rooms ---------- */
 
-export type Room = { key: string; kind: 'CHANNEL' | 'EVENT' | 'POST' | 'DM'; label: string; canWrite: boolean };
+export type Room = { key: string; kind: 'CHANNEL' | 'EVENT' | 'CHAIRS' | 'POST' | 'DM'; label: string; canWrite: boolean };
 
 const postKey = (p: { gateId: string | null; workingPointId: string | null }) =>
   p.gateId ? `GATE:${p.gateId}` : `WP:${p.workingPointId}`;
@@ -186,14 +208,17 @@ async function postOf(eventMemberId: string) {
   return a && (a.gateId || a.workingPointId) ? postKey(a) : null;
 }
 
-export async function roomsFor(v: Viewer, labels: { channel: string; event: string; dmMine: string }): Promise<Room[]> {
+export async function roomsFor(v: Viewer, labels: { channel: string; event: string; chairs: string; dmMine: string }): Promise<Room[]> {
   const open = v.eventOpen;
   if (v.kind === 'member') {
-    const rooms: Room[] = [
-      { key: 'CHANNEL', kind: 'CHANNEL', label: labels.channel, canWrite: false },
-      { key: 'EVENT', kind: 'EVENT', label: labels.event, canWrite: open && !v.muted },
-    ];
-    if (v.post) {
+    const rooms: Room[] = v.eventAccess
+      ? [
+          { key: 'CHANNEL', kind: 'CHANNEL', label: labels.channel, canWrite: false },
+          { key: 'EVENT', kind: 'EVENT', label: labels.event, canWrite: open && !v.muted },
+        ]
+      : [];
+    if (v.chairCrew) rooms.push({ key: 'CHAIRS', kind: 'CHAIRS', label: labels.chairs, canWrite: open && !v.muted });
+    if (v.eventAccess && v.post) {
       const key = postKey(v.post);
       rooms.push({ key, kind: 'POST', label: v.post.name ?? key, canWrite: open && !v.muted });
       if (v.isLeader) {
@@ -209,6 +234,7 @@ export async function roomsFor(v: Viewer, labels: { channel: string; event: stri
     { key: 'CHANNEL', kind: 'CHANNEL', label: labels.channel, canWrite: open },
     { key: 'EVENT', kind: 'EVENT', label: labels.event, canWrite: open },
   ];
+  if (await hasChairs(v.eventId)) rooms.push({ key: 'CHAIRS', kind: 'CHAIRS', label: labels.chairs, canWrite: open });
   const [gateRows, pointRows] = await Promise.all([
     db.select({ id: gates.id, name: gates.name }).from(gates).where(eq(gates.eventId, v.eventId)),
     v.gateId ? Promise.resolve([]) : db.select({ id: workingPoints.id, name: workingPoints.name }).from(workingPoints).where(eq(workingPoints.eventId, v.eventId)),
@@ -235,10 +261,20 @@ export async function roomsFor(v: Viewer, labels: { channel: string; event: stri
   return rooms;
 }
 
+async function hasChairs(eventId: string) {
+  return Boolean(await db.select({ id: seatSetupDetails.id }).from(seatSetupDetails).where(eq(seatSetupDetails.eventId, eventId)).get());
+}
+
 /** May this viewer read (and write) this room? Decided on the server for every request. */
 export async function access(v: Viewer, room: string): Promise<{ read: boolean; write: boolean }> {
   const open = v.eventOpen;
   const no = { read: false, write: false };
+  if (room === 'CHAIRS') {
+    if (v.kind === 'staff') return (await hasChairs(v.eventId)) ? { read: true, write: open } : no;
+    return v.chairCrew ? { read: true, write: open && !v.muted } : no;
+  }
+  /* Chair crew only: the evening's rooms are not his, bar his own thread with a supervisor. */
+  if (v.kind === 'member' && !v.eventAccess && !(room === `DM:${v.eventMemberId}`)) return no;
   if (room === 'CHANNEL') return { read: true, write: v.kind === 'staff' && open };
   if (room === 'EVENT') return { read: true, write: open && !(v.kind === 'member' && v.muted) };
 
@@ -432,7 +468,7 @@ export async function senderOf(eventId: string, messageId: string) {
 /* ---------- After the evening ---------- */
 
 const ROOM_LABEL = (room: string, names: Map<string, string>) =>
-  room === 'CHANNEL' ? 'القناة' : room === 'EVENT' ? 'كروب الفعالية' : room.startsWith('DM:') ? `خاص: ${names.get(room.slice(3)) ?? room}` : names.get(room.split(':')[1]) ?? room;
+  room === 'CHANNEL' ? 'القناة' : room === 'EVENT' ? 'كروب الفعالية' : room === 'CHAIRS' ? 'كروب الكراسي' : room.startsWith('DM:') ? `خاص: ${names.get(room.slice(3)) ?? room}` : names.get(room.split(':')[1]) ?? room;
 
 /** The whole conversation of one event as plain text, room by room. */
 export async function transcript(eventId: string) {

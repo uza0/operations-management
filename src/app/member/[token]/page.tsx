@@ -614,7 +614,7 @@ export default async function MemberPortalPage({
       <div className="stagger space-y-4">
         <MemberOfflineReady t={t} />
         <PendingAttendanceSync t={t} token={token} />
-        {membership.eventChatEnabled && (membership.notifiedAt || membership.confirmedAt) && !membership.declinedAt ? (
+        {membership.eventChatEnabled && (((membership.notifiedAt || membership.confirmedAt) && !membership.declinedAt) || data.seatSetup.length > 0) ? (
           <Link
             href={`/member/${token}/chat`}
             className="flex items-center justify-between rounded-card border border-ink-700 bg-ink-850 px-4 py-3 text-[14px] font-semibold text-ink-100 transition-colors hover:border-brand-600/50"

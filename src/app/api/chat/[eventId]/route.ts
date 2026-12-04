@@ -33,7 +33,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
 
   if (url.searchParams.has('summary')) {
     const { t } = await getT();
-    const rooms = await roomsFor(v, { channel: t.chat.channel, event: t.chat.event, dmMine: t.chat.dmMine });
+    const rooms = await roomsFor(v, { channel: t.chat.channel, event: t.chat.event, chairs: t.chat.chairs, dmMine: t.chat.dmMine });
     const activity = await roomActivity(eventId);
     return Response.json({ rooms: rooms.map((r) => ({ ...r, last: activity[r.key] ?? 0 })) }, { headers: NO_STORE });
   }

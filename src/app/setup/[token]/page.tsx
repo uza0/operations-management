@@ -7,6 +7,8 @@ import { ARRIVAL_WINDOW_HOURS, venueMoment } from '@/lib/journey';
 import { seatSetupInvitationByToken } from '@/server/services/seat-setup';
 import { MemberOfflineReady } from '@/components/pwa/MemberOfflineReady';
 
+import Link from 'next/link';
+import { memberViewer } from '@/server/services/chat';
 import { MemberShell, InvalidToken } from '../../member/[token]/MemberShell';
 import { SeatSetupCard } from '../../member/[token]/SeatSetupCard';
 import { PendingAttendanceSync } from '../../member/[token]/OfflineAttendanceNotice';
@@ -38,6 +40,15 @@ export default async function SeatSetupInvitationPage({
     <MemberShell back="/me">
       <MemberOfflineReady t={t} />
       <PendingAttendanceSync t={t} token={token} />
+      {(await memberViewer(token)) ? (
+        <Link
+          href={`/member/${token}/chat?room=CHAIRS`}
+          className="flex items-center justify-between rounded-card border border-ink-700 bg-ink-850 px-4 py-3 text-[14px] font-semibold text-ink-100 transition-colors hover:border-brand-600/50"
+        >
+          <span>{t.chat.chairs}</span>
+          <span aria-hidden className="text-ink-500">‹</span>
+        </Link>
+      ) : null}
       <section className="rounded-card border border-ink-700 bg-ink-850 p-4">
         <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-brand-300">
           {t.seatSetup.inviteTitle}
