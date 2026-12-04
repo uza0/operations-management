@@ -28,7 +28,20 @@ async function tursoUsage() {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { organization?: { usage?: { rows_read?: number; rows_written?: number; storage_bytes?: number } } };
+    type Usage = { rows_read?: number; rows_written?: number; storage_bytes?: number };
+    const data = (await res.json()) as { organization?: { usage?: Usage; databases?: { total?: Usage }[] } };
+    /* Per-database totals when listed, summed; otherwise the organisation's own figure. */
+    const dbs = data.organization?.databases?.filter((d) => d.total) ?? [];
+    if (dbs.length) {
+      return dbs.reduce<Usage>(
+        (sum, d) => ({
+          rows_read: (sum.rows_read ?? 0) + (d.total!.rows_read ?? 0),
+          rows_written: (sum.rows_written ?? 0) + (d.total!.rows_written ?? 0),
+          storage_bytes: (sum.storage_bytes ?? 0) + (d.total!.storage_bytes ?? 0),
+        }),
+        {},
+      );
+    }
     return data.organization?.usage ?? null;
   } catch {
     return null;
