@@ -344,6 +344,13 @@
       "when": 1796411218332,
       "tag": "0048_wide_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796412225023,
+      "tag": "0049_wise_spyke",
+      "breakpoints": true
     }
   ]
 }

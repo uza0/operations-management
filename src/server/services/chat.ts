@@ -3,7 +3,7 @@ import 'server-only';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { assignments, chatMessages, eventMembers, events, gates, teamMembers, workingPoints } from '@/db/schema';
+import { assignments, chatMessages, eventMembers, events, gates, teamMembers, users, workingPoints } from '@/db/schema';
 import { newId } from '@/lib/ids';
 import { currentUser, resolveEventScope } from '@/server/auth/rbac';
 import { pushToMembers } from '@/server/services/push';
@@ -29,6 +29,9 @@ export type Viewer =
       isLeader: boolean;
       muted: boolean;
       token: string;
+      /** His staff account, when he has one: messages from either door are his. */
+      linkedUserId: string | null;
+      staffName: string | null;
     }
   | {
       kind: 'staff';
@@ -39,6 +42,8 @@ export type Viewer =
       name: string;
       canManage: boolean;
       gateId: string | null;
+      /** His own place in this event as a promoter, when the accounts are linked. */
+      linkedEventMemberId: string | null;
     };
 
 const CLOSED = ['COMPLETED', 'ARCHIVED', 'CANCELLED'];
@@ -58,6 +63,7 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
       eventId: events.id,
       eventName: events.name,
       eventStatus: events.status,
+      chatEnabled: events.chatEnabled,
       boardPublishedAt: events.boardPublishedAt,
       name: teamMembers.fullName,
     })
@@ -67,7 +73,7 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
     .where(eq(eventMembers.token, token))
     .get();
   if (!row) return null;
-  if (row.status === 'CANCELLED' || row.declinedAt) return null;
+  if (!row.chatEnabled || row.status === 'CANCELLED' || row.declinedAt) return null;
   if (row.tokenExpiresAt && row.tokenExpiresAt.getTime() < Date.now()) return null;
   /* Same rule as the board notice: he is in the chat once he has been told about the evening. */
   if (!row.notifiedAt && !row.confirmedAt) return null;
@@ -87,6 +93,7 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
         .where(and(eq(assignments.eventMemberId, row.id), ne(assignments.status, 'CANCELLED')))
         .get()
     : undefined;
+  const staffUser = await db.query.users.findFirst({ where: and(eq(users.teamMemberId, row.teamMemberId), eq(users.active, true)), columns: { id: true } });
   const post = a && (a.gateId || a.workingPointId) ? { gateId: a.gateId, workingPointId: a.workingPointId, name: a.gateName ?? a.pointName } : null;
 
   return {
@@ -101,7 +108,14 @@ export async function memberViewer(token: string): Promise<Extract<Viewer, { kin
     isLeader: Boolean(post && a?.isGateLeader),
     muted: row.chatMutedAt !== null,
     token,
+    linkedUserId: staffUser?.id ?? null,
+    staffName: staffUser ? row.name : null,
   };
+}
+
+export async function chatEnabled(eventId: string) {
+  const ev = await db.query.events.findFirst({ where: eq(events.id, eventId), columns: { chatEnabled: true } });
+  return Boolean(ev?.chatEnabled);
 }
 
 export async function staffViewer(eventId: string): Promise<Extract<Viewer, { kind: 'staff' }> | null> {
@@ -109,15 +123,29 @@ export async function staffViewer(eventId: string): Promise<Extract<Viewer, { ki
   if (!user) return null;
   const scope = await resolveEventScope(eventId, user);
   if (!scope) return null;
-  const ev = await db.query.events.findFirst({ where: eq(events.id, eventId), columns: { name: true, status: true } });
-  if (!ev) return null;
+  const ev = await db.query.events.findFirst({ where: eq(events.id, eventId), columns: { name: true, status: true, chatEnabled: true } });
+  if (!ev || !ev.chatEnabled) return null;
+  const self = await db.query.users.findFirst({ where: eq(users.id, user.id), columns: { teamMemberId: true } });
+  const linked = self?.teamMemberId
+    ? await db
+        .select({ id: eventMembers.id, name: teamMembers.fullName })
+        .from(eventMembers)
+        .innerJoin(teamMembers, eq(eventMembers.teamMemberId, teamMembers.id))
+        .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.teamMemberId, self.teamMemberId)))
+        .get()
+    : undefined;
+  const linkedName = self?.teamMemberId
+    ? (await db.query.teamMembers.findFirst({ where: eq(teamMembers.id, self.teamMemberId), columns: { fullName: true } }))?.fullName
+    : undefined;
   return {
     kind: 'staff',
     eventId,
     eventName: ev.name,
     eventOpen: !CLOSED.includes(ev.status),
     userId: user.id,
-    name: user.name,
+    /* One name in the chat whichever door he came in by: his promoter name when linked. */
+    name: linkedName ?? user.name,
+    linkedEventMemberId: linked?.id ?? null,
     canManage: scope.canManage,
     gateId: scope.gateId,
   };
@@ -240,6 +268,18 @@ export async function access(v: Viewer, room: string): Promise<{ read: boolean; 
 
 /* ---------- Messages ---------- */
 
+function isMine(v: Viewer, memberId: string | null, userId: string | null) {
+  if (v.kind === 'member') return memberId === v.eventMemberId || (v.linkedUserId !== null && userId === v.linkedUserId);
+  return userId === v.userId || (v.linkedEventMemberId !== null && memberId === v.linkedEventMemberId);
+}
+
+/** Both of his ids, so a message from either account is one sender. */
+function senderIds(v: Viewer) {
+  return v.kind === 'member'
+    ? { member: v.eventMemberId, user: v.linkedUserId }
+    : { member: v.linkedEventMemberId, user: v.userId };
+}
+
 export type ChatLine = { id: string; name: string; role: string; mine: boolean; body: string | null; at: number };
 
 export async function readMessages(v: Viewer, room: string, after: number | null): Promise<ChatLine[]> {
@@ -256,7 +296,7 @@ export async function readMessages(v: Viewer, room: string, after: number | null
     id: r.id,
     name: r.senderName,
     role: r.senderRole,
-    mine: v.kind === 'member' ? r.senderEventMemberId === v.eventMemberId : r.senderUserId === v.userId,
+    mine: isMine(v, r.senderEventMemberId, r.senderUserId),
     body: r.deletedAt ? null : r.body,
     at: Math.max(r.createdAt.getTime(), r.deletedAt?.getTime() ?? 0),
   }));
@@ -279,6 +319,7 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
   if (!body) return { ok: false, reason: 'EMPTY' };
   if (!(await access(v, room)).write) return { ok: false, reason: 'FORBIDDEN' };
 
+  const ids = senderIds(v);
   /* One message a second and a half is plenty for a person; a script gets nowhere. */
   const last = await db
     .select({ at: chatMessages.createdAt })
@@ -286,7 +327,10 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
     .where(
       and(
         eq(chatMessages.eventId, v.eventId),
-        v.kind === 'member' ? eq(chatMessages.senderEventMemberId, v.eventMemberId) : eq(chatMessages.senderUserId, v.userId),
+        or(
+          ids.member ? eq(chatMessages.senderEventMemberId, ids.member) : undefined,
+          ids.user ? eq(chatMessages.senderUserId, ids.user) : undefined,
+        ),
       ),
     )
     .orderBy(desc(chatMessages.createdAt))
@@ -298,10 +342,11 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
     id: newId(),
     eventId: v.eventId,
     room,
-    senderEventMemberId: v.kind === 'member' ? v.eventMemberId : null,
-    senderUserId: v.kind === 'staff' ? v.userId : null,
+    senderEventMemberId: ids.member,
+    senderUserId: ids.user,
     senderName: v.name,
-    senderRole: v.kind === 'staff' ? 'STAFF' : v.isLeader ? 'LEADER' : 'MEMBER',
+    /* A supervisor is a supervisor in the chat whichever account he typed from. */
+    senderRole: ids.user ? 'STAFF' : v.kind === 'member' && v.isLeader ? 'LEADER' : 'MEMBER',
     body,
   });
 
@@ -327,7 +372,7 @@ export async function sendMessage(v: Viewer, room: string, text: string, pushTit
       );
     } else if (room.startsWith('DM:')) {
       const target = room.slice(3);
-      const toOwner = v.kind === 'staff' || v.eventMemberId !== target;
+      const toOwner = ids.member !== target;
       if (toOwner) {
         const owner = await db.query.eventMembers.findFirst({ where: eq(eventMembers.id, target), columns: { teamMemberId: true, token: true } });
         if (owner) await pushToMembers([owner.teamMemberId], { title: `💬 ${v.name}`, body: preview, url: `/member/${owner.token}/chat?room=${room}`, tag: `chat:${room}` });

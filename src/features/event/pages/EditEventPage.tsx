@@ -64,6 +64,7 @@ export async function EditEventPage({ eventId }: { eventId: string }) {
                 externalId: event.externalId,
                 partners: event.partners,
                 dressCode: event.dressCode,
+                chatEnabled: event.chatEnabled,
                 primaryLeaderId,
                 leaderIds: leaderIds.filter((id) => id !== primaryLeaderId),
               }}

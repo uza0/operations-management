@@ -311,6 +311,8 @@ export const events = sqliteTable(
      * before the choice existed; those fall back to the rule by event type.
      */
     dressCode: text('dress_code'),
+    /** The event's chat rooms are open only when this is on; chosen per event. */
+    chatEnabled: integer('chat_enabled', { mode: 'boolean' }).notNull().default(false),
     /** DRAFT | PLANNING | READY | LIVE | COMPLETED | ARCHIVED */
     status: text('status').notNull().default('DRAFT'),
     /** Per-event map override; falls back to the venue map. */

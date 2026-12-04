@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
-import { deletedEvents, users } from '@/db/schema';
+import { deletedEvents, teamMembers, users } from '@/db/schema';
 import { requireRole } from '@/server/auth/rbac';
 import { getT } from '@/lib/i18n/server';
 import { PageHeader, Panel, KeyValue } from '@/components/ui/panel';
@@ -122,7 +122,7 @@ export default async function SettingsPage({
 
       {active === 'users' && me.systemDeveloper ? (
         <Panel title={t.auth.accountManage} bodyClassName="p-4">
-          <AccountManager t={t} accounts={await staffAccounts()} currentUserId={me.id} />
+          <AccountManager t={t} accounts={await staffAccounts()} currentUserId={me.id} promoters={await promoterChoices()} />
         </Panel>
       ) : null}
 
@@ -178,6 +178,7 @@ function staffAccounts() {
       active: users.active,
       systemDeveloper: users.systemDeveloper,
       twoFactor: sql<boolean>`${users.totpEnabledAt} is not null`.mapWith(Boolean),
+      teamMemberId: users.teamMemberId,
     })
     .from(users)
     .orderBy(users.role, users.name);
@@ -256,4 +257,12 @@ async function TwoFactorPanel({ t, userId }: { t: Awaited<ReturnType<typeof getT
       <TwoFactorSetup t={t} enabled={Boolean(row?.totpEnabledAt)} recoveryLeft={recoveryLeft(row?.totpRecovery ?? null)} />
     </Panel>
   );
+}
+
+async function promoterChoices() {
+  return db
+    .select({ id: teamMembers.id, name: teamMembers.fullName })
+    .from(teamMembers)
+    .where(isNull(teamMembers.removedAt))
+    .orderBy(teamMembers.fullName);
 }

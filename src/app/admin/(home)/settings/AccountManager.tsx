@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import type { Dictionary } from '@/lib/i18n';
 import type { Role } from '@/lib/constants';
-import { createAccountAction, changeAccountRoleAction, deleteAccountAction, setSystemDeveloperAction } from '@/server/actions/auth';
+import { createAccountAction, changeAccountRoleAction, deleteAccountAction, linkPromoterAction, setSystemDeveloperAction } from '@/server/actions/auth';
 import { idle } from '@/server/actions/types';
 import { resetTwoFactorAction } from '@/server/actions/two-factor';
 import { FormError, Notice } from '@/components/ui/states';
@@ -20,10 +20,12 @@ export function AccountManager({
   t,
   accounts,
   currentUserId,
+  promoters,
 }: {
   t: Dictionary;
-  accounts: { id: string; username: string; name: string; role: string; active: boolean; systemDeveloper: boolean; twoFactor: boolean }[];
+  accounts: { id: string; username: string; name: string; role: string; active: boolean; systemDeveloper: boolean; twoFactor: boolean; teamMemberId: string | null }[];
   currentUserId: string;
+  promoters: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [state, action] = useActionState(createAccountAction, idle);
@@ -72,7 +74,26 @@ export function AccountManager({
           <tbody>
             {accounts.map((account) => (
               <tr key={account.id}>
-                <td data-label="" className="font-medium text-ink-100">{account.name}</td>
+                <td data-label="" className="font-medium text-ink-100">
+                  <div>{account.name}</div>
+                  <div className="mt-1">
+                  <form action={linkPromoterAction} className="flex items-center gap-1.5">
+                    <input type="hidden" name="userId" value={account.id} />
+                    <select
+                      name="teamMemberId"
+                      defaultValue={account.teamMemberId ?? ''}
+                      className="field w-auto max-w-48 py-1 text-[13px]"
+                      aria-label={t.auth.linkPromoter}
+                      onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                    >
+                      <option value="">{t.auth.noPromoter}</option>
+                      {promoters.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </form>
+                  </div>
+                </td>
                 <td data-label={t.auth.username} dir="ltr" className="nums text-ink-300">{account.username}</td>
                 <td data-label={t.enums.auditEntity.USER}>
                   <div className="flex flex-wrap items-center gap-2">

@@ -5,7 +5,8 @@ import { eventMembers, teamMembers } from '@/db/schema';
 import { getT } from '@/lib/i18n/server';
 import { requireEventScope } from '@/server/auth/rbac';
 import { PageHeader } from '@/components/ui/panel';
-import { mutedMembers } from '@/server/services/chat';
+import Link from 'next/link';
+import { chatEnabled, mutedMembers } from '@/server/services/chat';
 
 import { ChatApp } from './ChatApp';
 import { UnmuteButton } from './UnmuteButton';
@@ -13,6 +14,20 @@ import { UnmuteButton } from './UnmuteButton';
 export async function EventChatPage({ eventId }: { eventId: string }) {
   const scope = await requireEventScope(eventId);
   const { t } = await getT();
+  if (!(await chatEnabled(eventId))) {
+    const base = scope.user.role === 'ADMIN' ? '/admin' : '/leader';
+    return (
+      <>
+        <PageHeader title={t.chat.title} />
+        <div className="rounded-card border border-ink-700 bg-ink-850 p-5 text-[14px] text-ink-300">
+          <p>{t.chat.disabledStaff}</p>
+          {scope.canManage ? (
+            <Link href={`${base}/events/${eventId}/edit`} className="btn-secondary btn-sm mt-3 inline-flex">{t.chat.editEvent}</Link>
+          ) : null}
+        </div>
+      </>
+    );
+  }
   const muted = await mutedMembers(eventId);
   const names = muted.length
     ? await db

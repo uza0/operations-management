@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `chat_enabled` integer DEFAULT false NOT NULL;

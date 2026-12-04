@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
 
 import { db } from '@/db';
-import { eventAccess, users } from '@/db/schema';
+import { eventAccess, teamMembers, users } from '@/db/schema';
 import { getT } from '@/lib/i18n/server';
 import { createSession, destroySession, readSession, startPendingSignIn } from '@/server/auth/session';
 import { currentUser, homeFor } from '@/server/auth/rbac';
@@ -398,4 +398,38 @@ export async function completePasswordResetAction(
   });
 
   return ok(t.auth.resetDone);
+}
+
+/**
+ * One person, two doors: a staff account tied to his own promoter record, so
+ * the chat (and phone notices) know both are the same man.
+ */
+export async function linkPromoterAction(formData: FormData): Promise<void> {
+  const actor = await currentUser();
+  if (!actor || actor.role !== 'ADMIN') return;
+  const userId = String(formData.get('userId') ?? '');
+  const teamMemberId = String(formData.get('teamMemberId') ?? '') || null;
+  const target = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!target || target.teamMemberId === teamMemberId) return;
+  let label = '—';
+  if (teamMemberId) {
+    const member = await db.query.teamMembers.findFirst({ where: eq(teamMembers.id, teamMemberId), columns: { fullName: true } });
+    if (!member) return;
+    label = member.fullName;
+    /* A promoter record belongs to one staff account at most. */
+    await db.update(users).set({ teamMemberId: null, updatedAt: new Date() }).where(eq(users.teamMemberId, teamMemberId));
+  }
+  await db.update(users).set({ teamMemberId, updatedAt: new Date() }).where(eq(users.id, userId));
+  await recordAudit({
+    actorId: actor.id,
+    actorName: actor.name,
+    action: 'UPDATE',
+    entity: 'USER',
+    entityId: target.id,
+    entityLabel: target.name,
+    oldValues: { teamMemberId: target.teamMemberId },
+    newValues: { teamMemberId },
+    summary: `${target.name}: ربط بحساب البروموتر ← ${label}`,
+  });
+  revalidatePath('/admin/settings');
 }

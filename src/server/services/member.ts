@@ -146,6 +146,7 @@ export async function getMemberPortal(token: string) {
       eventPosterUrl: events.posterUrl,
       eventDressCode: events.dressCode,
       eventName: events.name,
+      eventChatEnabled: events.chatEnabled,
       eventType: events.type,
       eventDate: events.date,
       eventStart: events.startTime,

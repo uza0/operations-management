@@ -134,6 +134,7 @@ export async function createEventAction(
     externalId: parsed.data.externalId || null,
     partners: parsed.data.partners || null,
     dressCode: parsed.data.dressCode ?? null,
+    chatEnabled: form.get('chatEnabled') === 'on',
     payDefault: DEFAULT_EVENT_PAY,
     status: 'DRAFT',
     createdById: user.id,
@@ -302,6 +303,7 @@ export async function updateEventAction(
       externalId: parsed.data.externalId || null,
       partners: parsed.data.partners || null,
       dressCode: parsed.data.dressCode ?? null,
+      chatEnabled: form.get('chatEnabled') === 'on',
       updatedAt: new Date(),
     })
     .where(eq(events.id, eventId));

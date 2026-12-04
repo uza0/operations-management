@@ -22,6 +22,7 @@ export type EventFormValues = {
   externalId?: string | null;
   partners?: string | null;
   dressCode?: string | null;
+  chatEnabled?: boolean;
   /** The account put in charge of this event, if one already is. */
   leaderId?: string | null;
   primaryLeaderId?: string | null;
@@ -184,6 +185,14 @@ export function EventForm({
             ))}
           </select>
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-control border border-ink-700 px-3 py-2.5 md:col-span-2">
+          <input type="checkbox" name="chatEnabled" defaultChecked={values?.chatEnabled ?? false} className="mt-1 h-4 w-4 accent-brand-500" />
+          <span>
+            <span className="block text-[14px] font-semibold text-ink-100">{t.chat.enableLabel}</span>
+            <span className="block text-[12.5px] leading-5 text-ink-400">{t.chat.enableHint}</span>
+          </span>
+        </label>
 
         <div>
           <label className="field-label" htmlFor="venueId">
