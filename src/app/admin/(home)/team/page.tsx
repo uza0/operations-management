@@ -5,6 +5,7 @@ import { attendance, eventMembers, events, memberSessions, teamMembers } from '@
 import { requireRole } from '@/server/auth/rbac';
 import { getT } from '@/lib/i18n/server';
 import { PageHeader } from '@/components/ui/panel';
+import { approveTeamPhotoAction, rejectTeamPhotoAction } from '@/server/actions/team';
 import { Notice } from '@/components/ui/states';
 import { format } from '@/lib/i18n';
 import { resolveBaseUrl, toWhatsAppNumber } from '@/server/services/notify';
@@ -116,6 +117,8 @@ export default async function TeamPage() {
       (!createdAt || new Date(createdAt) < cutoff),
   }));
   const needingCode = members.filter((m) => m.needsCode).length;
+  /* Photos the promoters sent in themselves: up top, so nobody has to find them row by row. */
+  const pendingPhotos = members.filter((m) => m.pendingPhotoUrl);
 
   return (
     <>
@@ -124,6 +127,32 @@ export default async function TeamPage() {
         <div className="mb-4">
           <Notice tone="warn">{format(t.team.needsCodeSummary, { n: needingCode })}</Notice>
         </div>
+      ) : null}
+      {pendingPhotos.length > 0 ? (
+        <section id="pending-photos" className="mb-4 rounded-card border border-warn-border bg-ink-850 p-4">
+          <h2 className="mb-3 text-[15px] font-bold text-ink-100">{format(t.team.pendingPhotos, { n: pendingPhotos.length })}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {pendingPhotos.map((m) => (
+              <li key={m.id} className="flex items-center gap-3 rounded-control border border-ink-700 p-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={m.pendingPhotoUrl!} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded-full object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[14px] font-semibold text-ink-100">{m.fullName}</p>
+                  <div className="mt-1.5 flex gap-2">
+                    <form action={approveTeamPhotoAction}>
+                      <input type="hidden" name="memberId" value={m.id} />
+                      <button className="btn-primary btn-sm">{t.memberAuth.photoApprove}</button>
+                    </form>
+                    <form action={rejectTeamPhotoAction}>
+                      <input type="hidden" name="memberId" value={m.id} />
+                      <button className="btn-ghost btn-sm text-crit-text">{t.team.photoReject}</button>
+                    </form>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       <TeamManager
         t={t}

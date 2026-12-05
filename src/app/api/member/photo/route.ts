@@ -53,5 +53,10 @@ export async function POST(request: Request) {
   const replacedName = replacedUrl?.startsWith('/uploads/profile-') ? replacedUrl.split('/').pop() : null;
   if (replacedName) await db.delete(uploads).where(eq(uploads.name, replacedName));
   if (adminUpload && staff) await recordAudit({ actorId: staff.id, actorName: staff.name, action: 'UPDATE', entity: 'TEAM_MEMBER', entityId: person.id, entityLabel: person.fullName, newValues: { photoUrl: url }, summary: `تم تحديث الصورة الشخصية: ${person.fullName}` });
+  /* A request that nobody sees is no request: tell the operations group. */
+  if (!adminUpload) {
+    const { sendLater, sendTelegram, escapeHtml } = await import('@/server/services/telegram');
+    await sendLater(() => sendTelegram('database', `📸 <b>صورة شخصية تنتظر الموافقة</b>\n${escapeHtml(person.fullName)}\nمن صفحة الفريق بالموقع.`));
+  }
   return NextResponse.json({ ok: true, pending: !adminUpload, url });
 }

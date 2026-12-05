@@ -822,6 +822,22 @@ export async function signOutMemberEverywhereAction(
   return ok();
 }
 
+/** Turn down a member-submitted thumbnail: the file goes, his current photo stays. */
+export async function rejectTeamPhotoAction(form: FormData): Promise<void> {
+  const user = await assertRole('ADMIN');
+  const id = str(form, 'memberId');
+  if (!id) return;
+  const person = await db.query.teamMembers.findFirst({ where: eq(teamMembers.id, id) });
+  if (!person?.pendingPhotoUrl) return;
+  await db.update(teamMembers).set({ pendingPhotoUrl: null, updatedAt: new Date() }).where(eq(teamMembers.id, id));
+  const name = person.pendingPhotoUrl.startsWith('/uploads/profile-') ? person.pendingPhotoUrl.split('/').pop() : null;
+  if (name) await db.delete(uploads).where(eq(uploads.name, name));
+  await recordAudit({ actorId: user.id, actorName: user.name, action: 'UPDATE', entity: 'TEAM_MEMBER', entityId: person.id, entityLabel: person.fullName, oldValues: { pendingPhotoUrl: person.pendingPhotoUrl }, newValues: { pendingPhotoUrl: null }, summary: `تم رفض الصورة الشخصية: ${person.fullName}` });
+  revalidatePath('/admin/team');
+  revalidatePath('/admin');
+  revalidatePath('/me/account');
+}
+
 /** Promote a member-submitted thumbnail after a supervisor has reviewed it. */
 export async function approveTeamPhotoAction(form: FormData): Promise<void> {
   const user = await assertRole('ADMIN');
@@ -836,6 +852,7 @@ export async function approveTeamPhotoAction(form: FormData): Promise<void> {
   }
   await recordAudit({ actorId: user.id, actorName: user.name, action: 'UPDATE', entity: 'TEAM_MEMBER', entityId: person.id, entityLabel: person.fullName, oldValues: { pendingPhotoUrl: person.pendingPhotoUrl }, newValues: { photoUrl: person.pendingPhotoUrl }, summary: `تمت الموافقة على الصورة الشخصية: ${person.fullName}` });
   revalidatePath('/admin/team');
+  revalidatePath('/admin');
   revalidatePath('/me');
   revalidatePath('/me/account');
 }

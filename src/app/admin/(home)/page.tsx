@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { db } from '@/db';
 import { eventAccess, teamMembers } from '@/db/schema';
@@ -129,8 +129,19 @@ export default async function AdminDashboard() {
       })),
   ].slice(0, 6);
 
+  const pendingPhotos = Number(
+    (await db.select({ n: sql<number>`count(*)` }).from(teamMembers).where(and(isNotNull(teamMembers.pendingPhotoUrl), isNull(teamMembers.removedAt))).get())?.n ?? 0,
+  );
+
   return (
     <>
+      {pendingPhotos > 0 ? (
+        <div className="mb-4">
+          <Link href="/admin/team#pending-photos" className="block">
+            <Notice tone="warn">{format(t.team.pendingPhotos, { n: pendingPhotos })} — {t.team.reviewNow}</Notice>
+          </Link>
+        </div>
+      ) : null}
       {stale.length > 0 ? (
         <div className="mb-4">
           <Notice tone="crit">{format(t.dashboard.closingBanner, { n: stale.length })}</Notice>
