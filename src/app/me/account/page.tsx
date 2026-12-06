@@ -87,6 +87,7 @@ export default async function MemberAccountPage() {
     </MoneyVisibilityProvider>
     <CrewHandbookCard t={t} />
     <InstallGuide t={t} />
+    <Link href="/me?tour=1" className="btn-ghost btn-sm w-full text-center">{t.tour.replay}</Link>
     {staff ? <Link href={homeFor(staff.role)} className="btn-ghost btn-sm w-full text-center">{t.memberAuth.backToStaff}</Link> : null}
     <OfflineStatus labels={{ title: t.pwa.offlineTitle, ready: t.pwa.offlineReady, none: t.pwa.offlineNone }} />
     <form action={memberSignOutAction} className="pt-1"><ConfirmSubmit className="btn-ghost btn-sm w-full" message={t.memberAuth.signOutConfirm}>{t.memberAuth.signOut}</ConfirmSubmit></form>

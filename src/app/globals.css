@@ -1220,3 +1220,9 @@ details.owed-lines > summary::-webkit-details-marker {
 details.owed-lines[open] > summary .owed-lines-chevron {
   transform: rotate(90deg);
 }
+
+/* First-run tour card. */
+@keyframes tourIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

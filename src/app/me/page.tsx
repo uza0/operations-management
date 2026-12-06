@@ -18,6 +18,7 @@ import { AnnouncementImage } from '@/components/ui/AnnouncementImage';
 import { IconMegaphone } from '@/components/ui/icons';
 
 import { MemberShell } from '../member/[token]/MemberShell';
+import { AppTour } from './AppTour';
 import { AttendanceScoreCard } from './AttendanceScoreCard';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +37,8 @@ export const metadata: Metadata = { title: 'TicketZone Ops' };
  * The three event screens he already knows are untouched: each card opens the
  * same /member/<token> page it always did.
  */
-export default async function MemberHomePage() {
+export default async function MemberHomePage({ searchParams: sp }: { searchParams: Promise<{ tour?: string }> }) {
+  const searchParams = await sp;
   /*
    * Only the promoter session decides this page.
    *
@@ -127,7 +129,7 @@ export default async function MemberHomePage() {
   return (
     <MemberShell>
       {/* Who he is, on the brand's own colours: the same cover his profile wears. */}
-      <section className="relative overflow-hidden rounded-card border border-ink-700 bg-[#121317] p-4 text-white">
+      <section data-tour="hero" className="relative overflow-hidden rounded-card border border-ink-700 bg-[#121317] p-4 text-white">
         <div aria-hidden className="absolute -top-20 h-48 w-48 rounded-full bg-brand-500 ltr:-right-16 rtl:-left-16" />
         <div aria-hidden className="absolute -top-12 h-32 w-32 rounded-full border-2 border-[#121317]/70 ltr:-right-8 rtl:-left-8" />
         <div className="relative flex items-center gap-3">
@@ -174,7 +176,7 @@ export default async function MemberHomePage() {
       {nextSeat || nextEvent ? (
         poster ? (
           /* With a poster: the evening as the organiser announced it. */
-          <Link href={`/member/${nextEvent!.token}`} className="relative block h-[320px] overflow-hidden rounded-card shadow-lg transition hover:brightness-110">
+          <Link data-tour="next" href={`/member/${nextEvent!.token}`} className="relative block h-[320px] overflow-hidden rounded-card shadow-lg transition hover:brightness-110">
             <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: '50% 22%' }} />
             <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/60 via-55% to-black/95" />
             <div className="absolute inset-x-0 top-0 flex items-center justify-between p-3">
@@ -193,7 +195,7 @@ export default async function MemberHomePage() {
             </div>
           </Link>
         ) : (
-        <section className="overflow-hidden rounded-card border border-brand-600/45 bg-ink-850">
+        <section data-tour="next" className="overflow-hidden rounded-card border border-brand-600/45 bg-ink-850">
           <div className="flex items-center justify-between gap-2 bg-brand-500/10 px-4 py-2.5">
             <p className="text-[12.5px] font-bold text-brand-300">{t.memberAuth.nextStep}</p>
             {countdown ? <span className={`rounded-full bg-brand-500 px-2.5 py-0.5 text-[11.5px] font-bold text-white ${home.live.length && !nextSeat ? 'animate-pulse' : ''}`}>{countdown}</span> : null}
@@ -229,7 +231,9 @@ export default async function MemberHomePage() {
       ) : null}
 
       {openSurveys.filter((x) => x.openedAt).map(surveyCard)}
-      <AttendanceScoreCard score={attendanceScore} t={t} compact />
+      <div data-tour="score">
+        <AttendanceScoreCard score={attendanceScore} t={t} compact />
+      </div>
       <Link href="/me/events" className="flex items-center justify-between rounded-card border border-ink-700 bg-ink-850 px-4 py-3.5 transition-colors hover:bg-ink-800">
         <span className="flex items-center gap-3 text-[14px] font-semibold text-ink-100"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><IconCalendar width={17} height={17} /></span>{t.memberAuth.myEvents}</span>
         <IconChevron width={18} height={18} className="text-ink-500 rtl:rotate-180" />
@@ -264,6 +268,20 @@ export default async function MemberHomePage() {
         </Link>
       ) : null}
 
+      <AppTour
+        force={searchParams?.tour === '1'}
+        labels={{ next: t.tour.next, prev: t.tour.prev, done: t.tour.done, skip: t.tour.skip }}
+        steps={[
+          { title: t.tour.welcomeTitle, body: t.tour.welcomeBody },
+          { target: 'hero', title: t.tour.heroTitle, body: t.tour.heroBody },
+          { target: 'next', title: t.tour.nextTitle, body: t.tour.nextBody },
+          { target: 'score', title: t.tour.scoreTitle, body: t.tour.scoreBody },
+          { target: 'nav-navEvents', title: t.tour.eventsTitle, body: t.tour.eventsBody },
+          { target: 'nav-navAttendance', title: t.tour.attendanceTitle, body: t.tour.attendanceBody },
+          { target: 'nav-navCard', title: t.tour.cardTitle, body: t.tour.cardBody },
+          { target: 'nav-navAccount', title: t.tour.accountTitle, body: t.tour.accountBody },
+        ]}
+      />
     </MemberShell>
   );
 }

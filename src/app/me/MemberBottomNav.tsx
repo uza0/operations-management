@@ -23,7 +23,7 @@ export function MemberBottomNav({ t }: { t: T }) {
         {tabs.map(({ href, key, Icon }) => {
           const active = pathname === href || (href === '/me/events' && pathname.startsWith('/member/'));
           return (
-            <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors ${active ? 'text-brand-300' : 'text-ink-400 hover:text-ink-100'}`}>
+            <Link key={href} href={href} data-tour={`nav-${key}`} aria-current={active ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors ${active ? 'text-brand-300' : 'text-ink-400 hover:text-ink-100'}`}>
               <Icon width={19} height={19} />
               <span>{t.memberAuth[key]}</span>
             </Link>
